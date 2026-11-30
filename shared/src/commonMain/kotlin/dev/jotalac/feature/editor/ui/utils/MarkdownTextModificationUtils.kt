@@ -179,6 +179,20 @@ fun TextFieldValue.moveLines(up: Boolean): TextFieldValue {
 }
 
 /**
+ * Duplicates the lines with the cursor (or the selection) - Shift+Alt+arrow. The text is the same both ways, the
+ * cursor stays in the [up]per copy or goes to the lower one.
+ */
+fun TextFieldValue.duplicateLines(up: Boolean): TextFieldValue {
+    val start = text.lastIndexOf('\n', selection.min - 1) + 1
+    val end = text.indexOf('\n', selection.max).let { if (it == -1) text.length else it }
+    val copy = "\n" + text.substring(start, end)
+
+    val newText = text.substring(0, end) + copy + text.substring(end)
+    val shift = if (up) 0 else copy.length
+    return TextFieldValue(newText, TextRange(selection.start + shift, selection.end + shift))
+}
+
+/**
  * Puts [imageMarkdown] into the text after the line with the cursor (or in place of the empty line with it), each
  * image a paragraph of its own - so it is drawn as a picture - with the cursor after them.
  */

@@ -162,6 +162,43 @@ class MarkdownEditorStateTest {
     }
 
     @Test
+    fun `a line is duplicated with the cursor in the lower or the upper copy`() {
+        editorState.onValueChange(typed("first line\nsecond line", cursor = 2))
+
+        editorState.duplicateLinesDown()
+        assertEquals("first line\nfirst line\nsecond line", lastText())
+        assertEquals(TextRange(13), editorState.value.selection)
+
+        editorState.undo()
+        assertEquals("first line\nsecond line", lastText())
+
+        editorState.duplicateLinesUp()
+        assertEquals("first line\nfirst line\nsecond line", lastText())
+        assertEquals(TextRange(2), editorState.value.selection)
+    }
+
+    @Test
+    fun `all the selected lines are duplicated - also at the end of the note`() {
+        // selected from the end to the start
+        editorState.onValueChange(TextFieldValue("first line\nsecond line", TextRange(13, 6)))
+
+        editorState.duplicateLinesDown()
+
+        assertEquals("first line\nsecond line\nfirst line\nsecond line", lastText())
+        assertEquals(TextRange(36, 29), editorState.value.selection)
+    }
+
+    @Test
+    fun `an empty line is duplicated`() {
+        editorState.onValueChange(typed("", cursor = 0))
+
+        editorState.duplicateLinesDown()
+
+        assertEquals("\n", lastText())
+        assertEquals(TextRange(1), editorState.value.selection)
+    }
+
+    @Test
     fun `shift enter breaks the line without continuing the list`() {
         noteText.value = "- milk"
         editorState.syncExternalText()

@@ -6,12 +6,12 @@
   - inside notebook there should be option to open a .md/imgage/pdf from a file -> and it will be imported from disk to the notebook root?
   - resize(scale down) large images on import to app
   - drag and drop to the sidebar - drop files to the sidebar from system
-  - full-text-search across full notebook
   - make the monospace font apply monospace only for the editor text not whole UI
-  - add high contrast mode
   - make ctrl/cmd + shit + arrowDown duplikace the line down, like in any coding ide
 
 > medium priority
+
+- full-text-search across full notebook
 
 - add real check for ssh urls to see if they are reachable - something simillar like the http reachability but for ssh
 - support users custom certificates for desktop (Android and iOS already works) - can be easily fixed by configuring the global gitconfig with sslVerify to false for specified domain

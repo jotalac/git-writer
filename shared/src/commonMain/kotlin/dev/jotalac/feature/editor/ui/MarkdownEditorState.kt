@@ -8,6 +8,7 @@ import dev.jotalac.feature.editor.ui.utils.applyBold
 import dev.jotalac.feature.editor.ui.utils.applyInlineCode
 import dev.jotalac.feature.editor.ui.utils.applyItalic
 import dev.jotalac.feature.editor.ui.utils.continueMarkdownOnNewLine
+import dev.jotalac.feature.editor.ui.utils.duplicateLines
 import dev.jotalac.feature.editor.ui.utils.handleIndentation
 import dev.jotalac.feature.editor.ui.utils.insertImageMarkdown
 import dev.jotalac.feature.editor.ui.utils.insertTextBetween
@@ -138,6 +139,10 @@ class MarkdownEditorState(
     fun moveLinesUp() = updateValue(value.moveLines(up = true), isSeparateEdit = true)
 
     fun moveLinesDown() = updateValue(value.moveLines(up = false), isSeparateEdit = true)
+
+    fun duplicateLinesUp() = updateValue(value.duplicateLines(up = true), isSeparateEdit = true)
+
+    fun duplicateLinesDown() = updateValue(value.duplicateLines(up = false), isSeparateEdit = true)
 
     fun applyBold() = updateValue(value.applyBold(), isSeparateEdit = true)
 
