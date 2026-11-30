@@ -7,6 +7,9 @@
   - resize(scale down) large images on import to app
   - drag and drop to the sidebar - drop files to the sidebar from system
   - full-text-search across full notebook
+  - make the monospace font apply monospace only for the editor text not whole UI
+  - add high contrast mode
+  - make ctrl/cmd + shit + arrowDown duplikace the line down, like in any coding ide
 
 > medium priority
 

@@ -1,0 +1,156 @@
+package dev.jotalac.core.ui.theme.colors
+
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+
+// black, white and grays, like a terminal - only the errors keep their red
+object HighContrastColors {
+    val primaryLight = Color(0xFF000000)
+    val onPrimaryLight = Color(0xFFFFFFFF)
+    val primaryContainerLight = Color(0xFFCCCCCC)
+    val onPrimaryContainerLight = Color(0xFF000000)
+    val secondaryLight = Color(0xFF202020)
+    val onSecondaryLight = Color(0xFFFFFFFF)
+    val secondaryContainerLight = Color(0xFFD0D0D0)
+    val onSecondaryContainerLight = Color(0xFF000000)
+    val tertiaryLight = Color(0xFF303030)
+    val onTertiaryLight = Color(0xFFFFFFFF)
+    val tertiaryContainerLight = Color(0xFFC2C2C2)
+    val onTertiaryContainerLight = Color(0xFF000000)
+    val errorLight = Color(0xFF960000)
+    val onErrorLight = Color(0xFFFFFFFF)
+    val errorContainerLight = Color(0xFFFFDAD6)
+    val onErrorContainerLight = Color(0xFF4E0000)
+    val backgroundLight = Color(0xFFFEFEFE)
+    val onBackgroundLight = Color(0xFF050505)
+    val surfaceLight = Color(0xFFFEFEFE)
+    val onSurfaceLight = Color(0xFF050505)
+    val surfaceVariantLight = Color(0xFFDCDCDC)
+    val onSurfaceVariantLight = Color(0xFF222222)
+    val outlineLight = Color(0xFF3E3E3E)
+    val outlineVariantLight = Color(0xFF525252)
+    val scrimLight = Color(0xFF000000)
+    val inverseSurfaceLight = Color(0xFF0A0A0A)
+    val inverseOnSurfaceLight = Color(0xFFFAFAFA)
+    val inversePrimaryLight = Color(0xFFFAFAFA)
+    val surfaceDimLight = Color(0xFFD6D6D6)
+    val surfaceBrightLight = Color(0xFFFEFEFE)
+    val surfaceContainerLowestLight = Color(0xFFFFFFFF)
+    val surfaceContainerLowLight = Color(0xFFF6F6F6)
+    val surfaceContainerLight = Color(0xFFF4F4F4)
+    val surfaceContainerHighLight = Color(0xFFEDEDED)
+    val surfaceContainerHighestLight = Color(0xFFDADADA)
+
+    val primaryDark = Color(0xFFFAFAFA)
+    val onPrimaryDark = Color(0xFF000000)
+    val primaryContainerDark = Color(0xFF404040)
+    val onPrimaryContainerDark = Color(0xFFFFFFFF)
+    val secondaryDark = Color(0xFFE5E5E5)
+    val onSecondaryDark = Color(0xFF000000)
+    val secondaryContainerDark = Color(0xFF363636)
+    val onSecondaryContainerDark = Color(0xFFFFFFFF)
+    val tertiaryDark = Color(0xFFD2D2D2)
+    val onTertiaryDark = Color(0xFF000000)
+    val tertiaryContainerDark = Color(0xFF484848)
+    val onTertiaryContainerDark = Color(0xFFFFFFFF)
+    val errorDark = Color(0xFFFF968E)
+    val onErrorDark = Color(0xFF0D0000)
+    val errorContainerDark = Color(0xFF640000)
+    val onErrorContainerDark = Color(0xFFFFECEA)
+    val backgroundDark = Color(0xFF020202)
+    val onBackgroundDark = Color(0xFFFAFAFA)
+    val surfaceDark = Color(0xFF020202)
+    val onSurfaceDark = Color(0xFFFAFAFA)
+    val surfaceVariantDark = Color(0xFF2A2A2A)
+    val onSurfaceVariantDark = Color(0xFFDBDBDB)
+    val outlineDark = Color(0xFFC0C0C0)
+    val outlineVariantDark = Color(0xFFA0A0A0)
+    val scrimDark = Color(0xFF000000)
+    val inverseSurfaceDark = Color(0xFFFAFAFA)
+    val inverseOnSurfaceDark = Color(0xFF050505)
+    val inversePrimaryDark = Color(0xFF000000)
+    val surfaceDimDark = Color(0xFF020202)
+    val surfaceBrightDark = Color(0xFF2E2E2E)
+    val surfaceContainerLowestDark = Color(0xFF000000)
+    val surfaceContainerLowDark = Color(0xFF0B0B0B)
+    val surfaceContainerDark = Color(0xFF0D0D0D)
+    val surfaceContainerHighDark = Color(0xFF161616)
+    val surfaceContainerHighestDark = Color(0xFF2A2A2A)
+}
+
+internal val highContrastLightScheme = lightColorScheme(
+    primary = HighContrastColors.primaryLight,
+    onPrimary = HighContrastColors.onPrimaryLight,
+    primaryContainer = HighContrastColors.primaryContainerLight,
+    onPrimaryContainer = HighContrastColors.onPrimaryContainerLight,
+    secondary = HighContrastColors.secondaryLight,
+    onSecondary = HighContrastColors.onSecondaryLight,
+    secondaryContainer = HighContrastColors.secondaryContainerLight,
+    onSecondaryContainer = HighContrastColors.onSecondaryContainerLight,
+    tertiary = HighContrastColors.tertiaryLight,
+    onTertiary = HighContrastColors.onTertiaryLight,
+    tertiaryContainer = HighContrastColors.tertiaryContainerLight,
+    onTertiaryContainer = HighContrastColors.onTertiaryContainerLight,
+    error = HighContrastColors.errorLight,
+    onError = HighContrastColors.onErrorLight,
+    errorContainer = HighContrastColors.errorContainerLight,
+    onErrorContainer = HighContrastColors.onErrorContainerLight,
+    background = HighContrastColors.backgroundLight,
+    onBackground = HighContrastColors.onBackgroundLight,
+    surface = HighContrastColors.surfaceLight,
+    onSurface = HighContrastColors.onSurfaceLight,
+    surfaceVariant = HighContrastColors.surfaceVariantLight,
+    onSurfaceVariant = HighContrastColors.onSurfaceVariantLight,
+    outline = HighContrastColors.outlineLight,
+    outlineVariant = HighContrastColors.outlineVariantLight,
+    scrim = HighContrastColors.scrimLight,
+    inverseSurface = HighContrastColors.inverseSurfaceLight,
+    inverseOnSurface = HighContrastColors.inverseOnSurfaceLight,
+    inversePrimary = HighContrastColors.inversePrimaryLight,
+    surfaceDim = HighContrastColors.surfaceDimLight,
+    surfaceBright = HighContrastColors.surfaceBrightLight,
+    surfaceContainerLowest = HighContrastColors.surfaceContainerLowestLight,
+    surfaceContainerLow = HighContrastColors.surfaceContainerLowLight,
+    surfaceContainer = HighContrastColors.surfaceContainerLight,
+    surfaceContainerHigh = HighContrastColors.surfaceContainerHighLight,
+    surfaceContainerHighest = HighContrastColors.surfaceContainerHighestLight,
+)
+
+internal val highContrastDarkScheme = darkColorScheme(
+    primary = HighContrastColors.primaryDark,
+    onPrimary = HighContrastColors.onPrimaryDark,
+    primaryContainer = HighContrastColors.primaryContainerDark,
+    onPrimaryContainer = HighContrastColors.onPrimaryContainerDark,
+    secondary = HighContrastColors.secondaryDark,
+    onSecondary = HighContrastColors.onSecondaryDark,
+    secondaryContainer = HighContrastColors.secondaryContainerDark,
+    onSecondaryContainer = HighContrastColors.onSecondaryContainerDark,
+    tertiary = HighContrastColors.tertiaryDark,
+    onTertiary = HighContrastColors.onTertiaryDark,
+    tertiaryContainer = HighContrastColors.tertiaryContainerDark,
+    onTertiaryContainer = HighContrastColors.onTertiaryContainerDark,
+    error = HighContrastColors.errorDark,
+    onError = HighContrastColors.onErrorDark,
+    errorContainer = HighContrastColors.errorContainerDark,
+    onErrorContainer = HighContrastColors.onErrorContainerDark,
+    background = HighContrastColors.backgroundDark,
+    onBackground = HighContrastColors.onBackgroundDark,
+    surface = HighContrastColors.surfaceDark,
+    onSurface = HighContrastColors.onSurfaceDark,
+    surfaceVariant = HighContrastColors.surfaceVariantDark,
+    onSurfaceVariant = HighContrastColors.onSurfaceVariantDark,
+    outline = HighContrastColors.outlineDark,
+    outlineVariant = HighContrastColors.outlineVariantDark,
+    scrim = HighContrastColors.scrimDark,
+    inverseSurface = HighContrastColors.inverseSurfaceDark,
+    inverseOnSurface = HighContrastColors.inverseOnSurfaceDark,
+    inversePrimary = HighContrastColors.inversePrimaryDark,
+    surfaceDim = HighContrastColors.surfaceDimDark,
+    surfaceBright = HighContrastColors.surfaceBrightDark,
+    surfaceContainerLowest = HighContrastColors.surfaceContainerLowestDark,
+    surfaceContainerLow = HighContrastColors.surfaceContainerLowDark,
+    surfaceContainer = HighContrastColors.surfaceContainerDark,
+    surfaceContainerHigh = HighContrastColors.surfaceContainerHighDark,
+    surfaceContainerHighest = HighContrastColors.surfaceContainerHighestDark,
+)
