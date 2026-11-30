@@ -4,15 +4,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.jotalac.core.ui.components.AdaptiveMenu
 import dev.jotalac.core.ui.components.DelayedTooltip
 import dev.jotalac.core.ui.theme.dimensions
 import git_writer.shared.generated.resources.*
@@ -80,16 +82,41 @@ fun SidebarSectionHeader(
     }
 }
 
-/** What is done most in a notebook: a new note - labelled, so it is found - and a new folder next to it. */
+private val PrimaryActionShape = RoundedCornerShape(10.dp)
+
+/** A square button with only an icon, next to the new note - its [label] is shown in a tooltip. */
+@Composable
+private fun SidebarOutlinedIconButton(
+    icon: DrawableResource,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    DelayedTooltip(text = label) {
+        OutlinedIconButton(
+            onClick = onClick,
+            modifier = modifier.size(MaterialTheme.dimensions.buttonStandard),
+            shape = PrimaryActionShape,
+            border = ButtonDefaults.outlinedButtonBorder(),
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = label,
+                modifier = Modifier.size(MaterialTheme.dimensions.iconMedium),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** What is done most in a notebook: a new note - labelled, so it is found - a new folder and an import. */
 @Composable
 fun SidebarPrimaryActions(
     onNewNote: () -> Unit,
     onNewFolder: () -> Unit,
+    onImport: (isFolder: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val height = MaterialTheme.dimensions.buttonStandard
-    val shape = RoundedCornerShape(10.dp)
-
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -97,8 +124,8 @@ fun SidebarPrimaryActions(
     ) {
         FilledTonalButton(
             onClick = onNewNote,
-            modifier = Modifier.weight(1f).height(height),
-            shape = shape,
+            modifier = Modifier.weight(1f).height(MaterialTheme.dimensions.buttonStandard),
+            shape = PrimaryActionShape,
             contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
             Icon(
@@ -115,21 +142,29 @@ fun SidebarPrimaryActions(
             )
         }
 
-        val newFolder = stringResource(Res.string.sidebar_new_folder)
-        DelayedTooltip(text = newFolder) {
-            OutlinedIconButton(
-                onClick = onNewFolder,
-                modifier = Modifier.size(height),
-                shape = shape,
-                border = ButtonDefaults.outlinedButtonBorder(),
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.folder_create),
-                    contentDescription = newFolder,
-                    modifier = Modifier.size(MaterialTheme.dimensions.iconMedium),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        SidebarOutlinedIconButton(
+            icon = Res.drawable.folder_create,
+            label = stringResource(Res.string.sidebar_new_folder),
+            onClick = onNewFolder,
+        )
+        ImportButton(onImport)
+    }
+}
+
+@Composable
+private fun ImportButton(onImport: (isFolder: Boolean) -> Unit) {
+    var showMenu by remember { mutableStateOf(false) }
+    // the menu opens right under the button
+    val menuOffset = DpOffset(0.dp, MaterialTheme.dimensions.buttonStandard + 4.dp)
+
+    Box {
+        SidebarOutlinedIconButton(
+            icon = Res.drawable.file_upload,
+            label = stringResource(Res.string.sidebar_import_file),
+            onClick = { showMenu = true },
+        )
+        AdaptiveMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, offset = menuOffset) {
+            ImportMenuItems(onImport = onImport, onDismissRequest = { showMenu = false })
         }
     }
 }

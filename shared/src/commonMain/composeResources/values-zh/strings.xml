@@ -200,6 +200,12 @@
     <string name="msg_error_pdf_open">无法打开 PDF 文件</string>
     <string name="sidebar_new_note">新建笔记</string>
     <string name="sidebar_new_folder">新建文件夹</string>
+    <string name="sidebar_import_file">从设备导入</string>
+    <string name="import_files">导入文件</string>
+    <string name="import_folder">导入文件夹</string>
+    <string name="msg_files_imported">已导入文件：%1$d</string>
+    <string name="msg_nothing_to_import">没有可导入的内容，仅支持笔记 (.md)、PDF 和图片</string>
+    <string name="err_failed_import">导入失败</string>
     <string name="sidebar_files_header">文件</string>
     <string name="sidebar_notebooks_header">笔记本</string>
     <string name="notebook_switcher_switch">切换笔记本</string>

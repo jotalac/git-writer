@@ -199,6 +199,12 @@
     <string name="msg_error_pdf_open">No se pudo abrir el archivo PDF</string>
     <string name="sidebar_new_note">Nueva nota</string>
     <string name="sidebar_new_folder">Nueva carpeta</string>
+    <string name="sidebar_import_file">Importar desde el dispositivo</string>
+    <string name="import_files">Importar archivos</string>
+    <string name="import_folder">Importar carpeta</string>
+    <string name="msg_files_imported">Archivos importados: %1$d</string>
+    <string name="msg_nothing_to_import">No hay nada que importar, solo se admiten notas (.md), PDF e imágenes</string>
+    <string name="err_failed_import">Error al importar</string>
     <string name="sidebar_files_header">Archivos</string>
     <string name="sidebar_notebooks_header">Cuadernos</string>
     <string name="notebook_switcher_switch">Cambiar de cuaderno</string>

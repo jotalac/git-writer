@@ -198,6 +198,12 @@
     <string name="msg_error_pdf_open">Failed to open pdf file</string>
     <string name="sidebar_new_note">New note</string>
     <string name="sidebar_new_folder">New folder</string>
+    <string name="sidebar_import_file">Import from device</string>
+    <string name="import_files">Import files</string>
+    <string name="import_folder">Import folder</string>
+    <string name="msg_files_imported">Files imported: %1$d</string>
+    <string name="msg_nothing_to_import">Nothing to import, only notes (.md), PDFs and images are supported</string>
+    <string name="err_failed_import">Failed to import</string>
     <string name="sidebar_files_header">Files</string>
     <string name="sidebar_notebooks_header">Notebooks</string>
     <string name="notebook_switcher_switch">Switch notebook</string>

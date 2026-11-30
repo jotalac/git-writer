@@ -200,6 +200,12 @@
     <string name="msg_error_pdf_open">PDF-Datei konnte nicht geöffnet werden</string>
     <string name="sidebar_new_note">Neue Notiz</string>
     <string name="sidebar_new_folder">Neuer Ordner</string>
+    <string name="sidebar_import_file">Vom Gerät importieren</string>
+    <string name="import_files">Dateien importieren</string>
+    <string name="import_folder">Ordner importieren</string>
+    <string name="msg_files_imported">Importierte Dateien: %1$d</string>
+    <string name="msg_nothing_to_import">Nichts zu importieren, nur Notizen (.md), PDFs und Bilder werden unterstützt</string>
+    <string name="err_failed_import">Import fehlgeschlagen</string>
     <string name="sidebar_files_header">Dateien</string>
     <string name="sidebar_notebooks_header">Notizbücher</string>
     <string name="notebook_switcher_switch">Notizbuch wechseln</string>

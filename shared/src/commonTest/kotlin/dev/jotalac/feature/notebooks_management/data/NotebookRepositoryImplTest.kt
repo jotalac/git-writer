@@ -157,7 +157,7 @@ class NotebookRepositoryImplTest {
 
         // a new notebook for the new folder, not the other one returned again
         assertTrue(opened.id != existing.id)
-        assertEquals("Diary 2", opened.name)
+        assertEquals("Diary_1", opened.name)
         assertEquals(pathOf("Diary"), opened.directoryPath)
     }
 

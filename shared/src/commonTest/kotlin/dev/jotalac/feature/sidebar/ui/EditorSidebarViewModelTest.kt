@@ -17,9 +17,13 @@ import git_writer.shared.generated.resources.Res
 import git_writer.shared.generated.resources.err_failed_add_note
 import git_writer.shared.generated.resources.err_failed_delete
 import git_writer.shared.generated.resources.err_failed_export_pdf
+import git_writer.shared.generated.resources.err_failed_import
 import git_writer.shared.generated.resources.err_failed_move
 import git_writer.shared.generated.resources.err_failed_rename
+import git_writer.shared.generated.resources.msg_files_imported
+import git_writer.shared.generated.resources.msg_nothing_to_import
 import git_writer.shared.generated.resources.msg_pdf_exported
+import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -342,16 +346,16 @@ class EditorSidebarViewModelTest {
     }
 
     @Test
-    fun `a new folder gets the first name that is not taken`() = sidebarTest {
-        folder("untitled")
-        folder("untitled 1")
+    fun `a new folder is being renamed under the name it got`() = sidebarTest {
+        // the repository picks another name when there already is an untitled folder
+        editor.addFolderResult = Result.success(pathOf("untitled_1"))
         val viewModel = loadedViewModel()
 
         viewModel.onAction(SidebarAction.AddFolder())
         advanceUntilIdle()
 
-        assertEquals(listOf(notebookDir.toString() to "untitled 2"), editor.addedFolders)
-        assertEquals(pathOf("untitled 2"), viewModel.uiState.value.itemToRename)
+        assertEquals(listOf(notebookDir.toString() to "untitled"), editor.addedFolders)
+        assertEquals(pathOf("untitled_1"), viewModel.uiState.value.itemToRename)
     }
 
     @Test
@@ -466,6 +470,61 @@ class EditorSidebarViewModelTest {
         viewModel.onAction(SidebarAction.ExportPdf(shopping))
         advanceUntilIdle()
         return viewModel
+    }
+
+    // --- importing from the device
+
+    @Test
+    fun `imported files are shown in their opened folder`() = sidebarTest {
+        val target = folder("target")
+        val viewModel = loadedViewModel()
+        val picked = listOf(PlatformFile("/device/note.md"))
+        editor.importResult = Result.success(3)
+        val messages = collectSnackbars()
+
+        // the fake only records the import, so do it on disk like the real repository
+        val imported = file("target/note.md")
+        viewModel.importItems(picked, target)
+        viewModel.awaitTree { it.containsPath(imported) }
+
+        assertEquals(listOf(target to picked), editor.importedItems.toList())
+        assertTrue(target in viewModel.uiState.value.expandedFolders)
+        assertEquals(listOf<SnackbarText>(SnackbarText.resource(Res.string.msg_files_imported, 3)), messages)
+    }
+
+    @Test
+    fun `importing nothing supported says what is`() = sidebarTest {
+        val viewModel = loadedViewModel()
+        editor.importResult = Result.success(0)
+        val messages = collectSnackbars()
+
+        viewModel.importItems(listOf(PlatformFile("/device/notes.txt")), notebookDir.toString())
+
+        assertEquals(listOf<SnackbarText>(SnackbarText.resource(Res.string.msg_nothing_to_import)), messages)
+    }
+
+    @Test
+    fun `a failed import reports the cause and shows the files copied before it`() = sidebarTest {
+        val viewModel = loadedViewModel()
+        editor.importResult = Result.failure(IllegalStateException("disk full"))
+        val messages = collectSnackbars()
+
+        val copied = file("copied.md")
+        viewModel.importItems(listOf(PlatformFile("/device/vault")), notebookDir.toString())
+        viewModel.awaitTree { it.containsPath(copied) }
+
+        assertEquals(listOf<SnackbarText>(SnackbarText.message(Res.string.err_failed_import, "disk full")), messages)
+    }
+
+    @Test
+    fun `cancelling the dialog imports nothing`() = sidebarTest {
+        val viewModel = loadedViewModel()
+        val messages = collectSnackbars()
+
+        viewModel.importItems(emptyList(), notebookDir.toString())
+
+        assertTrue(editor.importedItems.isEmpty())
+        assertTrue(messages.isEmpty())
     }
 
     // --- moving and deleting

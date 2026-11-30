@@ -176,6 +176,7 @@ fun SidebarContent(
             SidebarPrimaryActions(
                 onNewNote = { viewModel.onAction(SidebarAction.AddNote()) },
                 onNewFolder = { viewModel.onAction(SidebarAction.AddFolder()) },
+                onImport = { isFolder -> viewModel.onAction(SidebarAction.ImportFromDevice(isFolder)) },
             )
 
             Spacer(modifier = Modifier.height(16.dp))
