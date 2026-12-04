@@ -91,8 +91,8 @@
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_dark">深色</string>
     <string name="settings_accent_color_label">强调色</string>
-    <string name="settings_font_title">字体与排版</string>
-    <string name="settings_font_subtitle">字体系列</string>
+    <string name="settings_font_title">笔记字体</string>
+    <string name="settings_font_subtitle">笔记正文使用的字体</string>
     <string name="settings_font_family_label">字体系列</string>
     <string name="settings_editor_width_title">编辑器宽度</string>
     <string name="settings_editor_width_subtitle">笔记编辑器的宽度</string>

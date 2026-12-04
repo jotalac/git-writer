@@ -91,8 +91,8 @@
     <string name="settings_theme_light">Hell</string>
     <string name="settings_theme_dark">Dunkel</string>
     <string name="settings_accent_color_label">Akzentfarbe</string>
-    <string name="settings_font_title">Schrift &amp; Typografie</string>
-    <string name="settings_font_subtitle">Schriftfamilie</string>
+    <string name="settings_font_title">Schrift der Notizen</string>
+    <string name="settings_font_subtitle">Die Schrift des Textes in Ihren Notizen</string>
     <string name="settings_font_family_label">Schriftfamilie</string>
     <string name="settings_editor_width_title">Editorbreite</string>
     <string name="settings_editor_width_subtitle">Wie breit der Notizeditor ist</string>

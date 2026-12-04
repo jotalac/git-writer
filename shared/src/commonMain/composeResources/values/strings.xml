@@ -91,8 +91,8 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_accent_color_label">Accent color</string>
-    <string name="settings_font_title">Font &amp; Typography</string>
-    <string name="settings_font_subtitle">Font family</string>
+    <string name="settings_font_title">Note font</string>
+    <string name="settings_font_subtitle">The font of the text in your notes</string>
     <string name="settings_font_family_label">Font family</string>
     <string name="settings_editor_width_title">Editor width</string>
     <string name="settings_editor_width_subtitle">How wide the note editor is</string>

@@ -24,6 +24,7 @@ import dev.jotalac.core.utils.applyAppLanguage
 import dev.jotalac.feature.editor.ui.spellcheck.LocalSpellcheckEnabled
 import dev.jotalac.feature.editor.ui.spellcheck.LocalSpellcheckLanguage
 import dev.jotalac.feature.editor.ui.components.LocalEditorFullWidth
+import dev.jotalac.feature.editor.ui.components.LocalNoteFont
 import dev.jotalac.feature.editor.ui.EditorScreen
 import dev.jotalac.feature.settings.ui.SettingsScreen
 import dev.jotalac.feature.notebooks_management.ui.edit_notebook.EditNotebookScreen
@@ -49,7 +50,6 @@ fun App(
         AppTheme(
             darkTheme = isDarkTheme,
             accentColor = settingsState.themeAccentColor,
-            fontFamily = settingsState.font,
             dynamicColor = settingsState.useDynamicColor,
         ) {
             WindowTitleBarTheme(isDarkTheme)
@@ -61,6 +61,7 @@ fun App(
                 LocalSpellcheckLanguage provides (settingsState.spellcheckLanguage as? SpellcheckLanguage.Of)?.language?.code,
                 LocalSpellcheckEnabled provides (settingsState.spellcheckLanguage != SpellcheckLanguage.Off),
                 LocalEditorFullWidth provides settingsState.editorFullWidth,
+                LocalNoteFont provides settingsState.font,
             ) {
                 AppWindowLayout(titleBarHost) {
                     val navController = rememberNavController()

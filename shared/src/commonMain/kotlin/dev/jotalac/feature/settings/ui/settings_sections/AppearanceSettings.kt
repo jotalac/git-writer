@@ -12,13 +12,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jotalac.core.domain.AppFontFamily
 import dev.jotalac.core.domain.AppThemeAccentColor
 import dev.jotalac.core.domain.AppThemeMode
-import dev.jotalac.core.ui.theme.JetBrainsMonoFont
+import dev.jotalac.core.ui.theme.fontFamily
 import dev.jotalac.feature.settings.platform.UseDynamicColorSetting
 import dev.jotalac.feature.settings.ui.SectionTitle
 import dev.jotalac.feature.settings.ui.SettingsCollapsableSection
@@ -191,6 +190,7 @@ private fun FontSettings(
     val fontLabels = mapOf(
         AppFontFamily.DEFAULT to stringResource(Res.string.settings_font_default),
         AppFontFamily.MONOSPACE to stringResource(Res.string.settings_font_monospace),
+        AppFontFamily.SERIF to stringResource(Res.string.settings_font_serif),
     )
 
     SettingsCollapsableSection(
@@ -219,7 +219,7 @@ private fun FontSettings(
                     ) {
                         Text(
                             text = fontLabels[entry]!!,
-                            fontFamily = if (entry == AppFontFamily.MONOSPACE) JetBrainsMonoFont else FontFamily.Default,
+                            fontFamily = entry.fontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

@@ -23,7 +23,6 @@ fun AppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     accentColor: AppThemeAccentColor = AppThemeAccentColor.DEFAULT,
-    fontFamily: AppFontFamily = AppFontFamily.DEFAULT,
     content: @Composable () -> Unit
 ) {
     val colorScheme = determineColorScheme(
@@ -36,7 +35,6 @@ fun AppTheme(
     CompositionLocalProvider(LocalAppDimensions provides dimensions) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = if (fontFamily == AppFontFamily.DEFAULT) DefaultTypography else MonoSpaceTypography,
             content = content
         )
     }

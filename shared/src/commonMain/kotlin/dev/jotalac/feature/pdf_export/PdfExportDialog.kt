@@ -82,7 +82,7 @@ fun PdfExportDialog(request: PdfExportRequest, onFinished: (Result<String?>) -> 
             }
 
             settings?.let { settings ->
-                NotePdfRenderer(request.content, settings.themeAccentColor, settings.font) { pages ->
+                NotePdfRenderer(request.content, settings.themeAccentColor) { pages ->
                     scope.launch {
                         val result = suspendRunCatching {
                             file.write(writeImagePdf(pages.getOrThrow()))

@@ -3,7 +3,6 @@
 > high priority
 
 - **for next release:**
-  - inside notebook there should be option to open a .md/imgage/pdf from a file -> and it will be imported from disk to the notebook root?
   - resize(scale down) large images on import to app
   - drag and drop to the sidebar - drop files to the sidebar from system
   - add two font look settings - one for interface, one for editor 

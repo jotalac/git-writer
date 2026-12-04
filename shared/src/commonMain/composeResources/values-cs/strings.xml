@@ -91,8 +91,8 @@
     <string name="settings_theme_light">Světlý</string>
     <string name="settings_theme_dark">Tmavý</string>
     <string name="settings_accent_color_label">Barva akcentu</string>
-    <string name="settings_font_title">Písmo a typografie</string>
-    <string name="settings_font_subtitle">Rodina písma</string>
+    <string name="settings_font_title">Písmo poznámek</string>
+    <string name="settings_font_subtitle">Písmo textu ve vašich poznámkách</string>
     <string name="settings_font_family_label">Rodina písma</string>
     <string name="settings_editor_width_title">Šířka editoru</string>
     <string name="settings_editor_width_subtitle">Jak široký je editor poznámek</string>

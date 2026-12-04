@@ -90,8 +90,8 @@
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_dark">Oscuro</string>
     <string name="settings_accent_color_label">Color de acento</string>
-    <string name="settings_font_title">Fuente y tipografía</string>
-    <string name="settings_font_subtitle">Familia de fuente</string>
+    <string name="settings_font_title">Fuente de las notas</string>
+    <string name="settings_font_subtitle">La fuente del texto de las notas</string>
     <string name="settings_font_family_label">Familia de fuente</string>
     <string name="settings_editor_width_title">Ancho del editor</string>
     <string name="settings_editor_width_subtitle">Cuán ancho es el editor de notas</string>
