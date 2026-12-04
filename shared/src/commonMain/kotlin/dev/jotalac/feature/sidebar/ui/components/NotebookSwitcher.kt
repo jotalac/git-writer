@@ -65,27 +65,20 @@ fun NotebookSwitcher(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            NotebookAvatar(
-                activeNotebook != null,
+            NotebookIcon(
                 !activeNotebook?.remoteUrl.isNullOrEmpty(),
                 activeNotebook?.isEncrypted ?: false
             )
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = activeNotebook?.name ?: stringResource(Res.string.sidebar_no_notebook_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (activeNotebook != null) {
-                    NotebookStatus(activeNotebook)
-                } else {
-                    StatusText(stringResource(Res.string.sidebar_no_notebook_hint))
-                }
-            }
+            Text(
+                text = activeNotebook?.name ?: stringResource(Res.string.sidebar_no_notebook_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (activeNotebook != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
 
             Icon(
                 painter = painterResource(Res.drawable.unfold_more),
@@ -170,34 +163,23 @@ private fun NotebookMenuItems(
 
 // the first letter of the notebook's name - tells the notebooks apart at a glance
 @Composable
-private fun NotebookAvatar(
-    isNotebookOpened: Boolean,
+private fun NotebookIcon(
     isGitSynced: Boolean,
     isE2ee: Boolean
 ) {
-    val size = MaterialTheme.dimensions.buttonCompact
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                if (isNotebookOpened) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        val icon = when {
-            isGitSynced && !isE2ee -> painterResource(Res.drawable.git_fork)
-            isGitSynced && isE2ee -> painterResource(Res.drawable.shield_lock)
-            else -> painterResource(Res.drawable.devices)
-        }
-        Icon(
-            painter = icon,
-            contentDescription = null,
-            modifier = Modifier.size(MaterialTheme.dimensions.iconMedium),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
+    val icon = when {
+        isGitSynced && !isE2ee -> painterResource(Res.drawable.git_fork)
+        isGitSynced && isE2ee -> painterResource(Res.drawable.shield_lock)
+        else -> painterResource(Res.drawable.devices)
     }
+
+    Icon(
+        painter = icon,
+        contentDescription = null,
+        modifier = Modifier.size(MaterialTheme.dimensions.iconMedium),
+        tint = MaterialTheme.colorScheme.outline
+    )
+
 }
 
 // where the notes are kept: synced with git or only on this device, and whether they are encrypted
