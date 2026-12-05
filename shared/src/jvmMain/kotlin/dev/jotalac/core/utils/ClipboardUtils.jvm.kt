@@ -32,13 +32,14 @@ actual fun getImageBytesFromClipboard(): ByteArray? {
     return try {
         val clipboard = Toolkit.getDefaultToolkit().systemClipboard
 
-        if (clipboard.isDataFlavorAvailable(DataFlavor.imageFlavor)) {
-            val rawImage = clipboard.getData(DataFlavor.imageFlavor) as? java.awt.Image
-            rawImage?.toPngByteArray()
-        } else if (clipboard.isDataFlavorAvailable(DataFlavor.javaFileListFlavor)) {
+        // files first - a file copied in Finder also comes with its icon as an image
+        if (clipboard.isDataFlavorAvailable(DataFlavor.javaFileListFlavor)) {
             val files = clipboard.getData(DataFlavor.javaFileListFlavor) as? List<*>
             val imageFile = files?.filterIsInstance<File>()?.firstOrNull { isImageFile(it.name) }
             imageFile?.readBytes()
+        } else if (clipboard.isDataFlavorAvailable(DataFlavor.imageFlavor)) {
+            val rawImage = clipboard.getData(DataFlavor.imageFlavor) as? java.awt.Image
+            rawImage?.toPngByteArray()
         } else {
             null
         }
