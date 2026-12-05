@@ -5,7 +5,6 @@
 - **for next release:**
   - resize(scale down) large images on import to app
   - drag and drop to the sidebar - drop files to the sidebar from system
-  - add two font look settings - one for interface, one for editor 
 
 > medium priority
 

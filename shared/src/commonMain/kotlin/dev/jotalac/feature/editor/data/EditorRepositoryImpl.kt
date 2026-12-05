@@ -1,6 +1,7 @@
 package dev.jotalac.feature.editor.data
 
 import dev.jotalac.core.utils.deleteRecursively
+import dev.jotalac.core.utils.shrinkImage
 import dev.jotalac.core.utils.suspendRunCatching
 import dev.jotalac.core.utils.toSafeFileName
 import dev.jotalac.core.utils.uniqueChildPath
@@ -147,8 +148,9 @@ class EditorRepositoryImpl(
                     imageDir.createDirectories()
                 }
 
+                // downsample the image to some capped max resolution
                 val imageFile = PlatformFile(imageDir, filename)
-                imageFile.write(imageBytes)
+                imageFile.write(shrinkImage(imageBytes))
             }
         }
     }
