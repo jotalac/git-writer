@@ -131,6 +131,9 @@ class EditorSidebarViewModel(
             is SidebarAction.ExportPdf -> exportPdf(action.notePath)
             is SidebarAction.PdfExportFinished -> finishPdfExport(action.result)
             is SidebarAction.ImportFromDevice -> importFromDevice(action.isFolder, action.folderPath)
+            is SidebarAction.ImportDroppedFiles -> viewModelScope.launch {
+                importItems(action.files, action.folderPath)
+            }
 
             is SidebarAction.CopyItemPath -> {
                 snackbarManager.showMessage(SnackbarText.resource(Res.string.msg_path_copied))

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import dev.jotalac.core.ui.components.AppVerticalScrollbar
 import dev.jotalac.core.ui.components.onContextMenuGesture
 import dev.jotalac.core.ui.theme.dimensions
+import dev.jotalac.core.utils.onExternalFilesDrop
 import dev.jotalac.feature.sidebar.domain.FileNode
 import dev.jotalac.feature.sidebar.domain.FileType
 import dev.jotalac.feature.sidebar.domain.FlatFileNode
@@ -98,6 +99,14 @@ fun FileTree(
     CompositionLocalProvider(LocalDragDropState provides dragDropState) {
         Box(
             modifier = Modifier
+                // files dropped from the system are imported into the highlighted folder, like a moved item
+                .onExternalFilesDrop(
+                    onDragMove = dragDropState::onExternalDrag,
+                    onFilesDropped = { files ->
+                        val targetPath = dragDropState.onDragEnd() ?: rootPath
+                        onAction(SidebarAction.ImportDroppedFiles(files, targetPath))
+                    }
+                )
                 .fillMaxSize()
                 .clip(RoundedCornerShape(12.dp))
                 .then(rootBorder)

@@ -45,6 +45,16 @@ class DragDropState {
         isDragging = false
         draggedNode = null
     }
+
+    // files dragged from the system - no dragged node, only the position (null when the drag left)
+    fun onExternalDrag(position: Offset?) {
+        if (position == null) {
+            onDragCancel()
+        } else {
+            isDragging = true
+            dragPosition = position
+        }
+    }
 }
 
 val LocalDragDropState = compositionLocalOf { DragDropState() }
