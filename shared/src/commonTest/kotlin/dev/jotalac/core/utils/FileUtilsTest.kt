@@ -56,6 +56,33 @@ class FileUtilsTest {
         assertEquals("notes", "  notes.  ".toSafeFileName())
     }
 
+    // --- uniqueName
+
+    @Test
+    fun `a free name stays the same`() {
+        assertEquals("note.md", uniqueName("note", ".md") { false })
+    }
+
+    @Test
+    fun `a taken name gets the first free number before its extension`() {
+        val taken = setOf("note.md", "note_1.md", "note_3.md")
+
+        assertEquals("note_2.md", uniqueName("note", ".md") { it in taken })
+    }
+
+    @Test
+    fun `a unique path is not the one of an existing file however its name is written`() {
+        val existing = file("Note.md")
+        val sameFile = SystemFileSystem.exists(Path(testDir, "note.md"))
+
+        val path = testDir.uniqueChildPath("note", ".md")
+
+        // they are the same file only on some file systems (macOS, Windows)
+        assertEquals(if (sameFile) "note_1.md" else "note.md", path.name)
+        assertEquals("Note_1.md", testDir.uniqueChildPath("Note", ".md").name)
+        assertTrue(SystemFileSystem.exists(existing))
+    }
+
     // --- deleteRecursively
 
     @Test

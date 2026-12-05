@@ -13,6 +13,21 @@ fun String.toSafeFileName(): String {
         .trimEnd('.')
 }
 
+/** The name itself, or with the first number that makes it free when it [isTaken] - "note.md", "note_1.md"... */
+inline fun uniqueName(baseName: String, extension: String = "", isTaken: (String) -> Boolean): String {
+    var candidate = "$baseName$extension"
+    var counter = 0
+    while (isTaken(candidate)) {
+        counter++
+        candidate = "${baseName}_$counter$extension"
+    }
+    return candidate
+}
+
+// check if the file is unique in the location
+fun Path.uniqueChildPath(baseName: String, extension: String = ""): Path =
+    Path(this, uniqueName(baseName, extension) { SystemFileSystem.exists(Path(this, it)) })
+
 // do something like `rm -rf` on the specified path
 fun Path.deleteRecursively() {
     val metadata = SystemFileSystem.metadataOrNull(this) ?: return
@@ -53,7 +68,7 @@ fun Path.traverse(): List<FileNode> {
             )
         } else {
             //check if the file is allowed file type
-            if (ALLOWED_FILE_EXTENSIONS.any { childName.lowercase().endsWith(it) }) {
+            if (isAllowedFile(childName)) {
                 FileNode.File(
                     name = childName,
                     path = childPath.toString(),
@@ -66,6 +81,11 @@ fun Path.traverse(): List<FileNode> {
 
 val IMAGE_FILE_EXTENSIONS = listOf(".png", ".jpg", ".jpeg", ".svg", ".gif", ".webp")
 val ALLOWED_FILE_EXTENSIONS = listOf(".md", ".pdf") + IMAGE_FILE_EXTENSIONS
+
+fun isAllowedFile(filename: String): Boolean {
+    val lowerName = filename.lowercase()
+    return ALLOWED_FILE_EXTENSIONS.any { lowerName.endsWith(it) }
+}
 
 fun isImageFile(filename: String): Boolean {
     val lowerName = filename.lowercase()

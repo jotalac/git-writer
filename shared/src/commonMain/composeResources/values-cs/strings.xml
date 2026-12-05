@@ -91,8 +91,8 @@
     <string name="settings_theme_light">Světlý</string>
     <string name="settings_theme_dark">Tmavý</string>
     <string name="settings_accent_color_label">Barva akcentu</string>
-    <string name="settings_font_title">Písmo a typografie</string>
-    <string name="settings_font_subtitle">Rodina písma</string>
+    <string name="settings_font_title">Písmo poznámek</string>
+    <string name="settings_font_subtitle">Písmo textu ve vašich poznámkách</string>
     <string name="settings_font_family_label">Rodina písma</string>
     <string name="settings_editor_width_title">Šířka editoru</string>
     <string name="settings_editor_width_subtitle">Jak široký je editor poznámek</string>
@@ -199,6 +199,12 @@
     <string name="msg_error_pdf_open">Nepodařilo se otevřít PDF soubor</string>
     <string name="sidebar_new_note">Nová poznámka</string>
     <string name="sidebar_new_folder">Nová složka</string>
+    <string name="sidebar_import_file">Importovat ze zařízení</string>
+    <string name="import_files">Importovat soubory</string>
+    <string name="import_folder">Importovat složku</string>
+    <string name="msg_files_imported">Importované soubory: %1$d</string>
+    <string name="msg_nothing_to_import">Není co importovat, podporovány jsou jen poznámky (.md), PDF a obrázky</string>
+    <string name="err_failed_import">Import se nezdařil</string>
     <string name="sidebar_files_header">Soubory</string>
     <string name="sidebar_notebooks_header">Sešity</string>
     <string name="notebook_switcher_switch">Přepnout sešit</string>

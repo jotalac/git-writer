@@ -4,6 +4,7 @@ import dev.jotalac.core.data.ActiveNotebookManager
 import dev.jotalac.core.utils.deleteRecursively
 import dev.jotalac.core.utils.suspendRunCatching
 import dev.jotalac.core.utils.toSafeFileName
+import dev.jotalac.core.utils.uniqueName
 import dev.jotalac.feature.git_sync.domain.GitSyncRepository
 import dev.jotalac.feature.git_sync.encryption.EncryptedGitSync
 import dev.jotalac.feature.git_sync.encryption.PasswordRequiredException
@@ -144,16 +145,9 @@ class NotebookRepositoryImpl(
         }
     }
 
-    // "Diary", or "Diary 2", "Diary 3"... when another notebook already has the name
-    private suspend fun freeNotebookName(name: String): String {
-        var candidate = name.trim()
-        var counter = 1
-        while (!isNotebookNameUnique(candidate)) {
-            counter++
-            candidate = "${name.trim()} $counter"
-        }
-        return candidate
-    }
+    // "Diary", or "Diary_1", "Diary_2"... when another notebook already has the name
+    private suspend fun freeNotebookName(name: String): String =
+        uniqueName(name.trim()) { !isNotebookNameUnique(it) }
 
     private suspend fun saveNotebookToDb(name: String, directoryPath: String): Result<Notebook> =
         suspendRunCatching {

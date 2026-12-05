@@ -16,7 +16,7 @@ actual fun determineColorScheme(
         AppThemeAccentColor.PURPLE -> if (isDark) purpleDarkScheme else purpleLightScheme
         AppThemeAccentColor.GREEN -> if (isDark) greenDarkScheme else greenLightScheme
         AppThemeAccentColor.PINK -> if (isDark) pinkDarkScheme else pinkLightScheme
-
+        AppThemeAccentColor.HIGH_CONTRAST -> if (isDark) highContrastDarkScheme else highContrastLightScheme
     }
 }
 

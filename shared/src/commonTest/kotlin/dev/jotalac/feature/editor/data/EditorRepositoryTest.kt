@@ -8,9 +8,11 @@ import io.github.vinceglb.filekit.readString
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
+import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
+import kotlinx.io.writeString
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -88,8 +90,8 @@ class EditorRepositoryImplTest {
 
         // every note has to end up in its own file
         assertEquals("$defaultNoteName.md", createFilePath.name)
-        assertEquals("$defaultNoteName 1.md", createFilePath1.name)
-        assertEquals("$defaultNoteName 2.md", createFilePath2.name)
+        assertEquals("${defaultNoteName}_1.md", createFilePath1.name)
+        assertEquals("${defaultNoteName}_2.md", createFilePath2.name)
 
         val paths = listOf(createFilePath, createFilePath1, createFilePath2)
         assertTrue(paths.all { SystemFileSystem.exists(it) })
@@ -156,13 +158,13 @@ class EditorRepositoryImplTest {
     }
 
     @Test
-    fun `addFolder fails when the folder already exists`() = runTest(testDispatcher) {
+    fun `addFolder changes the name on duplicate name`() = runTest(testDispatcher) {
         editorRepository.addFolder("newFolder", testDir.toString())
 
-        val result = editorRepository.addFolder("newFolder", testDir.toString())
+        val newFolder = Path(editorRepository.addFolder("newFolder", testDir.toString()).getOrThrow())
 
-        assertTrue(result.isFailure)
-        assertIs<IllegalStateException>(result.exceptionOrNull())
+        assertEquals(Path(testDir, "newFolder_1"), newFolder)
+        assertTrue(SystemFileSystem.metadataOrNull(newFolder)?.isDirectory ?: false)
     }
 
     // ----------------------------------------------------------------- moveItem
@@ -263,6 +265,110 @@ class EditorRepositoryImplTest {
         assertTrue(editorRepository.deleteItem(folderPath.toString()).isSuccess)
 
         assertFalse(SystemFileSystem.exists(folderPath))
+    }
+
+    // --------------------------------------------------------------- importItems
+
+    private val notebook get() = Path(testDir, "notebook").also { SystemFileSystem.createDirectories(it) }
+    private val device get() = Path(testDir, "device").also { SystemFileSystem.createDirectories(it) }
+
+    private fun writeFile(directory: Path, relativePath: String, content: String = "imported"): Path {
+        val file = Path(directory, relativePath)
+        SystemFileSystem.createDirectories(file.parent!!)
+        SystemFileSystem.sink(file).buffered().use { it.writeString(content) }
+        return file
+    }
+
+    private suspend fun import(vararg items: Path): Result<Int> =
+        editorRepository.importItems(items.map { PlatformFile(it) }, notebook.toString())
+
+    /** The paths of all the files and folders in the directory, relative to it. */
+    private fun contentsOf(directory: Path, prefix: String = ""): Set<String> =
+        SystemFileSystem.list(directory).flatMap { child ->
+            val path = prefix + child.name
+            if (SystemFileSystem.metadataOrNull(child)!!.isDirectory) contentsOf(child, "$path/") + path else listOf(path)
+        }.toSet()
+
+    @Test
+    fun `importItems copies the files and keeps the original ones`() = runTest(testDispatcher) {
+        val note = writeFile(device, "note.md")
+        val image = writeFile(device, "Photo.PNG")
+
+        assertEquals(2, import(note, image).getOrThrow())
+
+        assertEquals(setOf("note.md", "Photo.PNG"), contentsOf(notebook))
+        assertEquals("imported", PlatformFile(Path(notebook, "note.md")).readString())
+        assertTrue(SystemFileSystem.exists(note))
+    }
+
+    @Test
+    fun `importItems copies all the bytes of a large file`() = runTest(testDispatcher) {
+        val bytes = Random.nextBytes(300_000)
+        val image = Path(device, "large.png")
+        SystemFileSystem.sink(image).buffered().use { it.write(bytes) }
+
+        assertTrue(import(image).isSuccess)
+
+        assertContentEquals(bytes, PlatformFile(Path(notebook, "large.png")).readBytes())
+    }
+
+    @Test
+    fun `importItems copies a folder with everything the file tree shows`() = runTest(testDispatcher) {
+        writeFile(device, "vault/note.md")
+        writeFile(device, "vault/deep/er/document.pdf")
+        writeFile(device, "vault/.git/hidden.md")
+        writeFile(device, "vault/.hidden.md")
+        writeFile(device, "vault/notes.txt")
+        writeFile(device, "vault/code/main.kt")
+
+        assertEquals(2, import(Path(device, "vault")).getOrThrow())
+
+        assertEquals(
+            setOf("vault", "vault/note.md", "vault/deep", "vault/deep/er", "vault/deep/er/document.pdf"),
+            contentsOf(notebook)
+        )
+    }
+
+    @Test
+    fun `importItems replaces nothing in the notebook`() = runTest(testDispatcher) {
+        writeFile(notebook, "note.md", content = "existing")
+        writeFile(notebook, "v1.2/old.md", content = "existing")
+        val note = writeFile(device, "note.md")
+        writeFile(device, "v1.2/new.md")
+
+        assertEquals(2, import(note, Path(device, "v1.2")).getOrThrow())
+
+        assertEquals(
+            setOf("note.md", "note_1.md", "v1.2", "v1.2/old.md", "v1.2_1", "v1.2_1/new.md"),
+            contentsOf(notebook)
+        )
+        assertEquals("existing", PlatformFile(Path(notebook, "note.md")).readString())
+    }
+
+    @Test
+    fun `importItems imports a folder the notebook is in only once`() = runTest(testDispatcher) {
+        writeFile(notebook, "note.md")
+
+        assertEquals(1, import(testDir).getOrThrow())
+
+        val copy = "${testDir.name}/notebook"
+        assertEquals(setOf("note.md", testDir.name, copy, "$copy/note.md"), contentsOf(notebook))
+    }
+
+    @Test
+    fun `importItems creates nothing when there is nothing supported`() = runTest(testDispatcher) {
+        writeFile(device, "project/main.kt")
+
+        assertEquals(0, import(Path(device, "project"), writeFile(device, "notes.txt")).getOrThrow())
+
+        assertEquals(emptySet(), contentsOf(notebook))
+    }
+
+    @Test
+    fun `importItems fails on a missing file and leaves no empty one`() = runTest(testDispatcher) {
+        assertTrue(import(Path(device, "missing.md")).isFailure)
+
+        assertEquals(emptySet(), contentsOf(notebook))
     }
 
     // ----------------------------------------------------------- savePastedImage

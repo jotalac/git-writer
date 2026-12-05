@@ -1,5 +1,8 @@
 package dev.jotalac.feature.editor.ui.components
 
+import dev.jotalac.core.domain.AppFontFamily
+import dev.jotalac.core.ui.theme.fontFamily
+import dev.jotalac.core.ui.theme.withFontFamily
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -49,6 +52,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 val LocalEditorFullWidth = compositionLocalOf { false }
+val LocalNoteFont = compositionLocalOf { AppFontFamily.DEFAULT }
 
 @Composable
 fun MarkdownEditor(
@@ -162,7 +166,9 @@ fun MarkdownEditor(
                     Text(text = stringResource(Res.string.empty_note_message), color = MaterialTheme.colorScheme.outline)
                 }
 
-                LivePreviewField(editorState = editorState)
+                MaterialTheme(typography = MaterialTheme.typography.withFontFamily(LocalNoteFont.current.fontFamily)) {
+                    LivePreviewField(editorState = editorState)
+                }
 
 
                 // the space under the note - a click there writes at its end

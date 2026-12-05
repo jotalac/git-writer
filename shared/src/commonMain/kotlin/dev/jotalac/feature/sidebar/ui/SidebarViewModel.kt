@@ -2,9 +2,12 @@ package dev.jotalac.feature.sidebar.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.jotalac.core.utils.ALLOWED_FILE_EXTENSIONS
 import dev.jotalac.core.utils.SnackbarManager
 import dev.jotalac.core.utils.SnackbarText
 import dev.jotalac.core.utils.buildFileTree
+import dev.jotalac.core.utils.isDesktopPlatform
+import dev.jotalac.core.utils.suspendRunCatching
 import dev.jotalac.core.utils.toSafeFileName
 import dev.jotalac.feature.editor.domain.EditorRepository
 import dev.jotalac.feature.sidebar.domain.FileNode
@@ -24,13 +27,20 @@ import git_writer.shared.generated.resources.err_failed_add_folder
 import git_writer.shared.generated.resources.err_failed_add_note
 import git_writer.shared.generated.resources.err_failed_delete
 import git_writer.shared.generated.resources.err_failed_export_pdf
+import git_writer.shared.generated.resources.err_failed_import
 import git_writer.shared.generated.resources.err_failed_move
 import git_writer.shared.generated.resources.err_failed_rename
 import git_writer.shared.generated.resources.msg_error_pdf_open
+import git_writer.shared.generated.resources.msg_files_imported
+import git_writer.shared.generated.resources.msg_nothing_to_import
 import git_writer.shared.generated.resources.msg_path_copied
 import git_writer.shared.generated.resources.msg_pdf_exported
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.dialogs.FileKitMode
+import io.github.vinceglb.filekit.dialogs.FileKitType
+import io.github.vinceglb.filekit.dialogs.openDirectoryPicker
+import io.github.vinceglb.filekit.dialogs.openFilePicker
 import io.github.vinceglb.filekit.dialogs.openFileWithDefaultApplication
 
 data class SidebarState(
@@ -120,6 +130,10 @@ class EditorSidebarViewModel(
             is SidebarAction.DuplicateNote -> duplicateNote(action.notePath)
             is SidebarAction.ExportPdf -> exportPdf(action.notePath)
             is SidebarAction.PdfExportFinished -> finishPdfExport(action.result)
+            is SidebarAction.ImportFromDevice -> importFromDevice(action.isFolder, action.folderPath)
+            is SidebarAction.ImportDroppedFiles -> viewModelScope.launch {
+                importItems(action.files, action.folderPath)
+            }
 
             is SidebarAction.CopyItemPath -> {
                 snackbarManager.showMessage(SnackbarText.resource(Res.string.msg_path_copied))
@@ -195,26 +209,6 @@ class EditorSidebarViewModel(
             }
         }
         return null
-    }
-
-    private fun getUniqueName(baseName: String, isFolder: Boolean, parentPath: String?): String {
-        val rootNode = _uiState.value.fileTree ?: return baseName
-        val targetPath = parentPath ?: rootNode.path
-        val targetDir = findNode(targetPath) as? FileNode.Directory ?: rootNode
-
-        val extension = if (!isFolder) ".md" else ""
-
-        fun exists(name: String): Boolean {
-            return targetDir.children.any { it.name == name }
-        }
-
-        var counter = 0
-        var candidate = "$baseName$extension"
-        while (exists(candidate)) {
-            counter++
-            candidate = "$baseName $counter$extension"
-        }
-        return candidate
     }
 
     fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -373,13 +367,11 @@ class EditorSidebarViewModel(
     private fun addFolder(parentPath: String?) {
         val rootPath = _uiState.value.fileTree?.path ?: return
         val targetPath = parentPath ?: rootPath
-        val folderName = getUniqueName("untitled", true, targetPath)
 
         viewModelScope.launch {
-            val result = editorRepository.addFolder(folderName.toSafeFileName(), targetPath)
+            val result = editorRepository.addFolder("untitled", targetPath)
 
-            result.onSuccess {
-                val newPath = Path(Path(targetPath), folderName.toSafeFileName()).toString()
+            result.onSuccess { newPath ->
                 expandFolder(targetPath)
                 refreshFileTree()
 
@@ -388,6 +380,47 @@ class EditorSidebarViewModel(
                 snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_add_folder, it.message))
             }
         }
+    }
+
+    private fun importFromDevice(isFolder: Boolean, parentPath: String?) {
+        val rootPath = _uiState.value.fileTree?.path ?: return
+        val targetPath = parentPath ?: rootPath
+
+        viewModelScope.launch {
+            suspendRunCatching { if (isFolder) pickFolder() else pickFiles() }
+                .onSuccess { importItems(it, targetPath) }
+                .onFailure {
+                    snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_import, it.message))
+                }
+        }
+    }
+
+    private suspend fun pickFolder(): List<PlatformFile> = listOfNotNull(FileKit.openDirectoryPicker())
+
+    private suspend fun pickFiles(): List<PlatformFile> {
+        // picking file with specified extentions only on desktop, on mobile it is not very reliable
+        val extensions = if (isDesktopPlatform) ALLOWED_FILE_EXTENSIONS.map { it.removePrefix(".") }.toSet() else null
+
+        return FileKit.openFilePicker(type = FileKitType.File(extensions), mode = FileKitMode.Multiple()).orEmpty()
+    }
+
+    internal suspend fun importItems(items: List<PlatformFile>, targetPath: String) {
+        // the dialog was cancelled
+        if (items.isEmpty()) return
+
+        editorRepository.importItems(items, targetPath)
+            .onSuccess { count ->
+                if (count == 0) {
+                    snackbarManager.showMessage(SnackbarText.resource(Res.string.msg_nothing_to_import))
+                } else {
+                    expandFolder(targetPath)
+                    snackbarManager.showMessage(SnackbarText.resource(Res.string.msg_files_imported, count))
+                }
+            }.onFailure {
+                snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_import, it.message))
+            }
+        // after a failure too, some of the files may have been copied before it
+        refreshFileTree()
     }
 
     private fun moveItem(sourcePath: String, destinationDirectoryPath: String) {

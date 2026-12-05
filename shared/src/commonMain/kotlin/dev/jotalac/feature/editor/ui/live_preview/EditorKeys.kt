@@ -32,8 +32,13 @@ internal fun handleEditorKey(event: KeyEvent, editorState: MarkdownEditorState, 
         // Enter itself goes to the text field - its line break continues a list, see MarkdownEditorState
         Key.Enter, Key.NumPadEnter -> event.isShiftPressed && handled { editorState.insertPlainNewLine() }
         Key.Tab -> !isShortcut && handled { editorState.indent(isUntab = event.isShiftPressed) }
-        Key.DirectionUp -> event.isAltPressed && handled { editorState.moveLinesUp() }
-        Key.DirectionDown -> event.isAltPressed && handled { editorState.moveLinesDown() }
+        // up/down + alt -> move the line, + alt + shift -> duplicate the line
+        Key.DirectionUp -> event.isAltPressed && handled {
+            if (event.isShiftPressed) editorState.duplicateLinesUp() else editorState.moveLinesUp()
+        }
+        Key.DirectionDown -> event.isAltPressed && handled {
+            if (event.isShiftPressed) editorState.duplicateLinesDown() else editorState.moveLinesDown()
+        }
         Key.V -> isShortcut && hasClipboardImage() && handled(pasteClipboardImage)
         Key.B -> isShortcut && handled { editorState.applyBold() }
         Key.I -> isShortcut && handled { editorState.applyItalic() }

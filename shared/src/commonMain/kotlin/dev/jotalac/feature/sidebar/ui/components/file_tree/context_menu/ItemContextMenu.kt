@@ -10,6 +10,7 @@ import dev.jotalac.core.ui.components.AdaptiveMenu
 import dev.jotalac.core.utils.isDesktopPlatform
 import dev.jotalac.feature.sidebar.domain.FileType
 import dev.jotalac.feature.sidebar.ui.SidebarAction
+import dev.jotalac.feature.sidebar.ui.components.ImportMenuItems
 import git_writer.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -124,8 +125,14 @@ private fun DirectoryContextMenuContent(
         )
     }
 
+    HorizontalDivider()
+
+    ImportMenuItems(
+        onImport = { isFolder -> onAction(SidebarAction.ImportFromDevice(isFolder, itemPath)) },
+        onDismissRequest = onDismissRequest,
+    )
+
     if (isDesktopPlatform) {
-        HorizontalDivider()
 
         ContextMenuItem(
             text = stringResource(Res.string.copy_contect_menu_item),

@@ -1,8 +1,10 @@
 package dev.jotalac.feature.editor.data
 
 import dev.jotalac.core.utils.deleteRecursively
+import dev.jotalac.core.utils.shrinkImage
 import dev.jotalac.core.utils.suspendRunCatching
 import dev.jotalac.core.utils.toSafeFileName
+import dev.jotalac.core.utils.uniqueChildPath
 import dev.jotalac.feature.editor.domain.EditorRepository
 import io.github.vinceglb.filekit.*
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,18 +50,7 @@ class EditorRepositoryImpl(
     override suspend fun createNote(directoryPath: String, baseName: String, noteContent: String): Result<String> {
         return suspendRunCatching {
             withContext(ioDispatcher) {
-                val directory = Path(directoryPath)
-                val safeBaseName = baseName.toSafeFileName()
-                val existingNames = SystemFileSystem.list(directory).map { it.name }.toSet()
-
-                var filename = "$safeBaseName.md"
-                var counter = 0
-                while (filename in existingNames) {
-                    counter++
-                    filename = "$safeBaseName $counter.md"
-                }
-
-                val newFile = Path(directory, filename)
+                val newFile = Path(directoryPath).uniqueChildPath(baseName.toSafeFileName(), ".md")
                 SystemFileSystem.sink(newFile).buffered().use { buffer ->
                     buffer.writeString(noteContent)
                 }
@@ -68,16 +59,12 @@ class EditorRepositoryImpl(
         }
     }
 
-    override suspend fun addFolder(folderName: String, filePath: String): Result<Unit> {
+    override suspend fun addFolder(folderName: String, filePath: String): Result<String> {
         return suspendRunCatching {
             withContext(ioDispatcher) {
-                val newFolder = PlatformFile(PlatformFile(filePath), folderName)
-
-                if (newFolder.exists()) {
-                    throw IllegalStateException("Folder '$folderName' already exists")
-                }
-
-                newFolder.createDirectories()
+                val newFolder = Path(filePath).uniqueChildPath(folderName.toSafeFileName())
+                SystemFileSystem.createDirectories(newFolder)
+                newFolder.toString()
             }
         }
     }
@@ -129,6 +116,26 @@ class EditorRepositoryImpl(
         }
     }
 
+    override suspend fun importItems(
+        items: List<PlatformFile>,
+        destinationDirectoryPath: String
+    ): Result<Int> {
+        return suspendRunCatching {
+            withContext(ioDispatcher) {
+                val destination = Path(destinationDirectoryPath)
+                items.sumOf { item ->
+                    // iOS allows reading what is in a picked folder only while the folder itself is being accessed
+                    val isAccessed = item.startAccessingSecurityScopedResource()
+                    try {
+                        item.toImportItem()?.copyTo(destination) ?: 0
+                    } finally {
+                        if (isAccessed) item.stopAccessingSecurityScopedResource()
+                    }
+                }
+            }
+        }
+    }
+
     override suspend fun savePastedImage(
         notebookRootPath: String,
         imageBytes: ByteArray,
@@ -141,8 +148,9 @@ class EditorRepositoryImpl(
                     imageDir.createDirectories()
                 }
 
+                // downsample the image to some capped max resolution
                 val imageFile = PlatformFile(imageDir, filename)
-                imageFile.write(imageBytes)
+                imageFile.write(shrinkImage(imageBytes))
             }
         }
     }

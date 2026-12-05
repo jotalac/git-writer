@@ -52,9 +52,10 @@ class LivePreviewCursorKeysTest {
         frames(10)
     }
 
-    private fun press(key: Key): Int {
-        scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
-        scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+    private fun press(key: Key, isAlt: Boolean = false, isShift: Boolean = false): Int {
+        for (type in listOf(KeyEventType.KeyDown, KeyEventType.KeyUp)) {
+            scene.sendKeyEvent(KeyEvent(key, type, isAltPressed = isAlt, isShiftPressed = isShift))
+        }
         frames(2)
         return editorState.value.selection.start
     }
@@ -87,5 +88,22 @@ class LivePreviewCursorKeysTest {
         cursorAt(headingStart + 3)
 
         assertEquals(text.indexOf("\ntext under it"), press(Key.MoveEnd))
+    }
+
+    @Test
+    fun `shift alt and an arrow duplicates the line - alt alone still moves it`() {
+        val line = "# heading"
+        cursorAt(headingStart + 3)
+
+        val inLowerCopy = press(Key.DirectionDown, isAlt = true, isShift = true)
+        assertEquals(text.replace(line, "$line\n$line"), editorState.value.text)
+        assertEquals(TextRange(headingStart + line.length + 1 + 3), editorState.value.selection)
+
+        assertEquals(inLowerCopy, press(Key.DirectionUp, isAlt = true, isShift = true), "stays in the upper copy")
+        assertEquals(text.replace(line, "$line\n$line\n$line"), editorState.value.text)
+
+        press(Key.DirectionDown, isAlt = true)
+        press(Key.DirectionDown, isAlt = true)
+        assertEquals(text.replace("$line\ntext under it", "$line\n$line\ntext under it\n$line"), editorState.value.text)
     }
 }

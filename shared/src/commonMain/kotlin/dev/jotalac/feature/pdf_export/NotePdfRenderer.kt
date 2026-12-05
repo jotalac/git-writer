@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import dev.jotalac.core.domain.AppFontFamily
 import dev.jotalac.core.domain.AppThemeAccentColor
 import dev.jotalac.core.ui.theme.AppTheme
 import dev.jotalac.core.utils.encodeToJpeg
@@ -65,7 +64,7 @@ private val PageDensity = Density(density = 2f * CONTENT_SCALE, fontScale = 1f)
 private val ImageLoadTimeout = 10.seconds
 
 /**
- * Renders [markdown] like the editor does, in the light theme with the user's [accentColor] and [fontFamily],
+ * Renders [markdown] like the editor does, in the light theme with the user's [accentColor],
  * and captures it as A4 page images for the PDF export. Laid out but never drawn on screen: the note is
  * recorded into a graphics layer, and every page is cut out of it. [onPagesRendered] gets the pages, or why
  * rendering failed.
@@ -74,7 +73,6 @@ private val ImageLoadTimeout = 10.seconds
 fun NotePdfRenderer(
     markdown: String,
     accentColor: AppThemeAccentColor = AppThemeAccentColor.DEFAULT,
-    fontFamily: AppFontFamily = AppFontFamily.DEFAULT,
     onPagesRendered: (Result<List<JpegPage>>) -> Unit,
 ) {
     val blocks = remember(markdown) { chunkMarkdownIntoBlocks(markdown).filter { it.isNotBlank() } }
@@ -119,7 +117,7 @@ fun NotePdfRenderer(
     // no space in the layout and nothing drawn on screen - the content is only recorded into the layer
     Box(Modifier.size(0.dp).wrapContentSize(Alignment.TopStart, unbounded = true)) {
         CompositionLocalProvider(LocalDensity provides PageDensity) {
-            AppTheme(darkTheme = false, dynamicColor = false, accentColor = accentColor, fontFamily = fontFamily) {
+            AppTheme(darkTheme = false, dynamicColor = false, accentColor = accentColor) {
                 Column(
                     Modifier
                         .requiredWidth(with(PageDensity) { (PageSize.width - 2 * PAGE_MARGIN_PX).toDp() })
