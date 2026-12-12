@@ -30,6 +30,7 @@ import dev.jotalac.feature.editor.ui.components.MarkdownEditor
 import dev.jotalac.feature.editor.ui.components.NoFileOpenedMessage
 import dev.jotalac.feature.editor.ui.components.SyncFloatingButton
 import dev.jotalac.feature.editor.ui.components.editor_find.MarkdownFindState
+import dev.jotalac.feature.settings.ui.SettingsDialog
 import dev.jotalac.feature.sidebar.ui.EditorSidebar
 import dev.jotalac.feature.sidebar.ui.SidebarContent
 import dev.jotalac.feature.git_sync.domain.GitSyncStatus
@@ -59,6 +60,12 @@ fun EditorScreen(
     WindowTitle(state.activeFilename)
 
     val rootFocusRequester = remember { FocusRequester() }
+
+    // opened with cmd/ctrl + , - its own state, the sidebar (with its settings button) may be hidden
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    if (showSettingsDialog) {
+        SettingsDialog(onDismiss = { showSettingsDialog = false })
+    }
 
     // only collected while the editor is visible - in the background the remote is not checked at all
     val remoteStatus by viewModel.remoteStatus.collectAsStateWithLifecycle()
@@ -140,6 +147,11 @@ fun EditorScreen(
                         viewModel.onAction(
                             if (event.isShiftPressed) EditorAction.PreviousTab else EditorAction.NextTab
                         )
+                        true
+                    }
+
+                    Key.Comma -> {
+                        if (isDesktopPlatform) showSettingsDialog = true else openSettingsOnMobile()
                         true
                     }
 
