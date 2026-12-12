@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jotalac.core.ui.theme.dimensions
-import dev.jotalac.core.utils.isDesktopPlatform
 
 @Composable
 fun EditorSidebar(
@@ -47,7 +46,7 @@ fun EditorSidebar(
                 .fillMaxHeight()
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .unfocusEditorOnPress()
-                .padding(top = if (!isDesktopPlatform) 25.dp else 0.dp)
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))
         ) {
 
             Row {
