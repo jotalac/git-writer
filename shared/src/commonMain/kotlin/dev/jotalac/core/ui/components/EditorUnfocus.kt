@@ -2,30 +2,40 @@ package dev.jotalac.core.ui.components
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalFocusManager
 
-/**
- * Ends the editing of the note when something outside of the editor is pressed - the sidebar, the title bar.
- * The open editor says how in [onOutsidePress]; without one the focus is just cleared.
- */
+// unfocues the editor when outside of the editor is pressed
 class EditorUnfocus {
     var onOutsidePress: (() -> Unit)? = null
 }
 
 val LocalEditorUnfocus = staticCompositionLocalOf { EditorUnfocus() }
 
-/** A press here takes the cursor out of the note. The press itself is left alone, it still does what it does. */
-fun Modifier.unfocusEditorOnPress(): Modifier = composed {
+fun Modifier.unfocusEditorOnPress(isInside: (windowPosition: Offset) -> Boolean = { false }): Modifier = composed {
     val editorUnfocus = LocalEditorUnfocus.current
     val focusManager = LocalFocusManager.current
-    pointerInput(editorUnfocus) {
+    val currentIsInside by rememberUpdatedState(isInside)
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    onPlaced { coordinates = it }.pointerInput(editorUnfocus) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val windowPosition = coordinates?.takeIf { it.isAttached }?.localToWindow(down.position)
+            if (windowPosition != null && currentIsInside(windowPosition)) return@awaitEachGesture
+
             editorUnfocus.onOutsidePress?.invoke() ?: focusManager.clearFocus()
         }
     }
