@@ -39,6 +39,9 @@ interface NotebookRepository {
     suspend fun closeActiveNote(): Result<Unit>
     suspend fun syncActiveNotePathOnMoved(oldPath: String, newPath: String): Result<Unit>
     suspend fun syncActiveNotePathOnDeleted(deletedPath: String): Result<Unit>
+    suspend fun loadWorkspace(notebookId: Long): Workspace
+    suspend fun saveTabs(notebookId: Long, openTabs: List<String?>, activeTabIndex: Int): Result<Unit>
+    suspend fun saveExpandedFolders(notebookId: Long, folders: Set<String>): Result<Unit>
     suspend fun isNotebookNameUnique(name: String, excludeId: Long? = null): Boolean
     fun createBaseNotebooksDirectory(basePath: String): Result<Unit>
 }

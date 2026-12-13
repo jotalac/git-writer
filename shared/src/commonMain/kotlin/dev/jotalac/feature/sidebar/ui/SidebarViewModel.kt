@@ -65,17 +65,40 @@ class EditorSidebarViewModel(
 
     private var expectedNotePath: String? = null
 
+    // the notebook whose folders are shown - null while they are being restored, so nothing is saved meanwhile
+    private var foldersNotebookId: Long? = null
+
 
     init {
+        // save the open folders of the notebook whenever they change
+        viewModelScope.launch {
+            _uiState
+                .map { it.expandedFolders }
+                .distinctUntilChanged()
+                .collect { folders ->
+                    val notebookId = foldersNotebookId ?: return@collect
+                    notebookRepository.saveExpandedFolders(notebookId, folders)
+                }
+        }
+
         viewModelScope.launch {
             notebookRepository.activeNotebookState
                 .distinctUntilChanged()
                 .collectLatest { notebook ->
                     if (notebook != null) {
-                        _uiState.update { it.copy(activeNotebook = notebook, expandedFolders = emptySet()) }
+                        _uiState.update { it.copy(activeNotebook = notebook) }
+
+                        // another notebook opened (also on app start) - restore its open folders
+                        if (notebook.id != foldersNotebookId) {
+                            foldersNotebookId = null
+                            val workspace = notebookRepository.loadWorkspace(notebook.id)
+                            _uiState.update { it.copy(expandedFolders = workspace.expandedFolders) }
+                            foldersNotebookId = notebook.id
+                        }
 
                         refreshFileTree()
                     } else {
+                        foldersNotebookId = null
                         _uiState.update { currentState ->
                             currentState.copy(
                                 activeNotebook = null,
@@ -107,10 +130,14 @@ class EditorSidebarViewModel(
                 _uiState.update { it.copy(activeNotePath = notePath) }
 
                 // a note created outside the sidebar (Ctrl+N) isn't in the tree yet - refresh and
-                // start renaming it. Skip when we just created/moved/renamed the note ourselves.
+                // start renaming it. Skip when we just created/moved/renamed the note ourselves, and for notes
+                // outside the shown tree - while switching notebooks the other notebook's open note arrives
+                val tree = _uiState.value.fileTree
                 if (notePath != null && isExpectedNotePath(notePath)) {
                     expectedNotePath = null
-                } else if (notePath != null && _uiState.value.fileTree != null && findNode(notePath) == null) {
+                } else if (notePath != null && tree != null &&
+                    notePath.startsWith("${tree.path}$SystemPathSeparator") && findNode(notePath) == null
+                ) {
                     refreshFileTree()
                     setRenameItem(notePath)
                 }
@@ -156,6 +183,7 @@ class EditorSidebarViewModel(
             editorRepository.deleteItem(path)
                 .onSuccess {
                     notebookRepository.syncActiveNotePathOnDeleted(path)
+                    updateExpandedFolders { folder -> folder.takeUnless { it.isSameOrInside(path) } }
                     refreshFileTree()
                 }.onFailure {
                     snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_delete, it.message))
@@ -192,6 +220,7 @@ class EditorSidebarViewModel(
                     val newPath = if (parentPath != null) Path(parentPath, safeName).toString() else safeName
                     expectedNotePath = newPath
                     notebookRepository.syncActiveNotePathOnMoved(path, newPath)
+                    updateExpandedFolders { folder -> folder.afterMove(path, newPath) }
                     refreshFileTree()
                 }.onFailure {
                     snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_rename, it.message))
@@ -431,12 +460,25 @@ class EditorSidebarViewModel(
                     val newPath = Path(Path(destinationDirectoryPath), itemName).toString()
                     expectedNotePath = newPath
                     notebookRepository.syncActiveNotePathOnMoved(sourcePath, newPath)
+                    updateExpandedFolders { folder -> folder.afterMove(sourcePath, newPath) }
                     refreshFileTree()
                 }.onFailure {
                     snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_move, it.message))
                 }
         }
     }
+
+    // a renamed, moved or deleted folder - the open folders follow it (null leaves the folder out)
+    private fun updateExpandedFolders(transform: (String) -> String?) {
+        _uiState.update { state -> state.copy(expandedFolders = state.expandedFolders.mapNotNull(transform).toSet()) }
+    }
+
+    private fun String.isSameOrInside(folder: String): Boolean =
+        this == folder || (startsWith(folder) && getOrNull(folder.length).let { it == '/' || it == '\\' })
+
+    // "nb/ideas/drafts" after "nb/ideas" moved to "nb/archive/ideas" is "nb/archive/ideas/drafts"
+    private fun String.afterMove(oldPath: String, newPath: String): String =
+        if (isSameOrInside(oldPath)) newPath + removePrefix(oldPath) else this
 
     fun toggleFolderCollapse() {
         if (_uiState.value.expandedFolders.isNotEmpty()) {

@@ -11,11 +11,14 @@ import dev.jotalac.feature.git_sync.encryption.PasswordRequiredException
 import dev.jotalac.feature.notebooks_management.domain.Notebook
 import dev.jotalac.feature.notebooks_management.domain.NotebookPathProvider
 import dev.jotalac.feature.notebooks_management.domain.NotebookRepository
+import dev.jotalac.feature.notebooks_management.domain.Workspace
 import io.github.vinceglb.filekit.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -26,6 +29,7 @@ private val APP_CONTAINER_PREFIX = Regex("^.*?/Application/[0-9A-Fa-f-]{36}/")
 
 class NotebookRepositoryImpl(
     private val notebookDao: NotebookDao,
+    private val workspaceDao: WorkspaceDao,
     private val activeNotebookManager: ActiveNotebookManager,
     private val gitSyncRepository: GitSyncRepository,
     private val notebookPathProvider: NotebookPathProvider,
@@ -244,9 +248,10 @@ class NotebookRepositoryImpl(
                 Path(notebook.directoryPath).deleteRecursively()
             }
 
+            workspaceDao.deleteWorkspace(notebook.id)
             notebookDao.deleteNotebook(notebook.id)
 
-            if (activeNotebookManager.activeNotebookStateFlow.firstOrNull()?.notebookId == id) {
+            if (activeNotebookManager.activeNotebookIdFlow.firstOrNull() == id) {
                 activeNotebookManager.clearActiveNotebook()
             }
         }
@@ -393,42 +398,130 @@ class NotebookRepositoryImpl(
         }
     }
 
-    override suspend fun activateNote(notePath: String): Result<Unit> {
-        return suspendRunCatching {
-            activeNotebookManager.setActiveNotePath(notePath.toStoredPath())
+
+
+    // synchronized changes to the workspace - both sidebar and editor tabs change it
+    private val workspaceMutex = Mutex()
+
+    private fun relativePath(rootPath: String, path: String): String? {
+        val root = rootPath.trimEnd('/', '\\')
+        if (!path.startsWith(root)) return null
+        val rest = path.removePrefix(root)
+        if (rest.isNotEmpty() && rest.first() != '/' && rest.first() != '\\') return null
+        return rest.trimStart('/', '\\').replace('\\', '/').takeIf { it.isNotEmpty() }
+    }
+
+    // the full path on this device, written the same way as the paths in the file tree
+    private fun absolutePath(rootPath: String, relativePath: String): String =
+        Path(rootPath, *relativePath.split('/').toTypedArray()).toString()
+
+    // "ideas/note.md" after "ideas" moved to "archive/ideas" is "archive/ideas/note.md"
+    private fun String.afterMove(oldPath: String, newPath: String): String = when {
+        this == oldPath -> newPath
+        startsWith("$oldPath/") -> newPath + removePrefix(oldPath)
+        else -> this
+    }
+
+    private suspend fun notebookRootPath(notebookId: Long): String? =
+        notebookDao.getNotebookById(notebookId)?.withRuntimePath()?.directoryPath
+
+    private suspend fun updateWorkspace(notebookId: Long, transform: (WorkspaceEntity) -> WorkspaceEntity) {
+        workspaceMutex.withLock {
+            val current = workspaceDao.getWorkspace(notebookId) ?: WorkspaceEntity(notebookId)
+            val updated = transform(current)
+            if (updated != current) workspaceDao.upsertWorkspace(updated)
         }
     }
 
-    override suspend fun closeActiveNote(): Result<Unit> {
-        return suspendRunCatching {
-            activeNotebookManager.clearActiveNote()
-        }
+    // changes the active note of the active notebook, given as a path relative to its folder
+    private suspend fun updateActiveNote(transform: (rootPath: String, activeNote: String?) -> String?) {
+        val notebookId = activeNotebookManager.activeNotebookIdFlow.firstOrNull() ?: return
+        val rootPath = notebookRootPath(notebookId) ?: return
+        updateWorkspace(notebookId) { it.copy(activeNotePath = transform(rootPath, it.activeNotePath)) }
     }
 
-    override suspend fun syncActiveNotePathOnMoved(oldPath: String, newPath: String): Result<Unit> {
-        return suspendRunCatching {
-            val storedPath =
-                activeNotebookManager.activeNotebookStateFlow.firstOrNull()?.notePath ?: return@suspendRunCatching
-            val currentActivePath = storedPath.toRuntimePath()
-            if (currentActivePath == oldPath) {
-                activeNotebookManager.setActiveNotePath(newPath.toStoredPath())
-            } else if (currentActivePath.startsWith("$oldPath/")) {
-                val updatedPath = currentActivePath.replaceFirst(oldPath, newPath)
-                activeNotebookManager.setActiveNotePath(updatedPath.toStoredPath())
+    override suspend fun activateNote(notePath: String): Result<Unit> = withContext(Dispatchers.IO) {
+        suspendRunCatching {
+            updateActiveNote { rootPath, _ ->
+                relativePath(rootPath, notePath) ?: throw IllegalArgumentException("The note is not in the notebook")
             }
         }
     }
 
-    override suspend fun syncActiveNotePathOnDeleted(deletedPath: String): Result<Unit> {
-        return suspendRunCatching {
-            val storedPath =
-                activeNotebookManager.activeNotebookStateFlow.firstOrNull()?.notePath ?: return@suspendRunCatching
-            val currentActivePath = storedPath.toRuntimePath()
-            if (currentActivePath == deletedPath || currentActivePath.startsWith("$deletedPath/")) {
-                activeNotebookManager.clearActiveNote()
-            }
+    override suspend fun closeActiveNote(): Result<Unit> = withContext(Dispatchers.IO) {
+        suspendRunCatching {
+            updateActiveNote { _, _ -> null }
         }
     }
+
+    override suspend fun syncActiveNotePathOnMoved(oldPath: String, newPath: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            suspendRunCatching {
+                updateActiveNote { rootPath, activeNote ->
+                    val oldRelative = relativePath(rootPath, oldPath)
+                    val newRelative = relativePath(rootPath, newPath)
+                    if (oldRelative == null || newRelative == null) activeNote
+                    else activeNote?.afterMove(oldRelative, newRelative)
+                }
+            }
+        }
+
+    override suspend fun syncActiveNotePathOnDeleted(deletedPath: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            suspendRunCatching {
+                updateActiveNote { rootPath, activeNote ->
+                    val deleted = relativePath(rootPath, deletedPath)
+                    if (deleted != null && (activeNote == deleted || activeNote?.startsWith("$deleted/") == true)) null
+                    else activeNote
+                }
+            }
+        }
+
+    override suspend fun loadWorkspace(notebookId: Long): Workspace = withContext(Dispatchers.IO) {
+        suspendRunCatching {
+            val rootPath = notebookRootPath(notebookId) ?: return@suspendRunCatching Workspace()
+            val saved = workspaceDao.getWorkspace(notebookId) ?: return@suspendRunCatching Workspace()
+
+            // notes and folders deleted in the meantime (also on another device and pulled by a sync) are left out
+            val tabs = saved.openTabs.withIndex().filter { (_, note) ->
+                note == null || SystemFileSystem.exists(Path(absolutePath(rootPath, note)))
+            }
+            Workspace(
+                openTabs = tabs.map { (_, note) -> note?.let { absolutePath(rootPath, it) } },
+                activeTabIndex = tabs.indexOfFirst { it.index == saved.activeTabIndex }.coerceAtLeast(0),
+                expandedFolders = saved.expandedFolders
+                    .map { absolutePath(rootPath, it) }
+                    .filter { SystemFileSystem.metadataOrNull(Path(it))?.isDirectory == true }
+                    .toSet(),
+            )
+        }.getOrElse { Workspace() }
+    }
+
+    override suspend fun saveTabs(notebookId: Long, openTabs: List<String?>, activeTabIndex: Int): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            suspendRunCatching {
+                val rootPath = notebookRootPath(notebookId) ?: return@suspendRunCatching
+                val relativeTabs = openTabs.map { note -> note?.let { relativePath(rootPath, it) } }
+                // a note outside the notebook - tabs of another notebook, while switching between them
+                if (relativeTabs.zip(openTabs).any { (relative, note) -> note != null && relative == null }) {
+                    return@suspendRunCatching
+                }
+                updateWorkspace(notebookId) { it.copy(openTabs = relativeTabs, activeTabIndex = activeTabIndex) }
+            }
+        }
+
+    override suspend fun saveExpandedFolders(notebookId: Long, folders: Set<String>): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            suspendRunCatching {
+                val rootPath = notebookRootPath(notebookId) ?: return@suspendRunCatching
+                // the notebook folder itself is always open ("expand all" adds it too)
+                val subfolders = folders.filter { it.trimEnd('/', '\\') != rootPath.trimEnd('/', '\\') }
+                val relativeFolders = subfolders.mapNotNull { relativePath(rootPath, it) }.toSet()
+                // a folder outside the notebook - folders of another notebook, while switching between them
+                if (relativeFolders.size != subfolders.size) return@suspendRunCatching
+                updateWorkspace(notebookId) { it.copy(expandedFolders = relativeFolders) }
+            }
+        }
 
     override fun getNotebookByIdAsFlow(id: Long): Flow<Notebook?> {
         return notebookDao.getNotebookByIdAsFlow(id).map { entity ->
@@ -437,18 +530,32 @@ class NotebookRepositoryImpl(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override val activeNotebookState: Flow<Notebook?> = activeNotebookManager.activeNotebookStateFlow
-        .flatMapLatest { notebookState ->
-            if (notebookState?.notebookId == null) {
-                flowOf(null)
-            } else {
-                getNotebookByIdAsFlow(notebookState.notebookId)
-            }
+    override val activeNotebookState: Flow<Notebook?> = activeNotebookManager.activeNotebookIdFlow
+        .distinctUntilChanged()
+        .flatMapLatest { notebookId ->
+            if (notebookId == null) flowOf(null) else getNotebookByIdAsFlow(notebookId)
         }
 
-    override val activeNotePath: Flow<String?> = activeNotebookManager.activeNotebookStateFlow.map {
-        it?.notePath?.toRuntimePath()
-    }
+    // the active note of the active notebook - each notebook remembers its own
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val activeNotePath: Flow<String?> = activeNotebookManager.activeNotebookIdFlow
+        .distinctUntilChanged()
+        .flatMapLatest { notebookId ->
+            if (notebookId == null) {
+                flowOf(null)
+            } else {
+                combine(
+                    notebookDao.getNotebookByIdAsFlow(notebookId),
+                    workspaceDao.getWorkspaceAsFlow(notebookId),
+                ) { notebook, workspace ->
+                    val rootPath = notebook?.withRuntimePath()?.directoryPath
+                    val activeNote = workspace?.activeNotePath
+                    if (rootPath == null || activeNote == null) null else absolutePath(rootPath, activeNote)
+                }
+            }
+        }
+        // the workspace also changes with the tabs and folders - only a different note is a change
+        .distinctUntilChanged()
 
     override suspend fun isNotebookNameUnique(name: String, excludeId: Long?): Boolean {
         return if (excludeId != null) {

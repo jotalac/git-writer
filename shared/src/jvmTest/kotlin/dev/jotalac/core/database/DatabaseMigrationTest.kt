@@ -3,6 +3,7 @@ package dev.jotalac.core.database
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import dev.jotalac.feature.notebooks_management.data.WorkspaceEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -54,6 +55,40 @@ class DatabaseMigrationTest {
         assertEquals("token", notebook.remotePassword)
         assertFalse(notebook.isEncrypted)
         assertNull(notebook.encryptionKey)
+    }
+
+    @Test
+    fun `notebooks from before workspaces get one, and it goes away with its notebook`() = runTest {
+        createDatabase(version = 2)
+        BundledSQLiteDriver().open(databaseFile.path).use { connection ->
+            connection.execSQL(
+                "INSERT INTO notebooks (id, name, directoryPath, remoteUrl, remoteUsername, remotePassword, isEncrypted) " +
+                    "VALUES (7, 'Diary', '/notes/Diary', NULL, NULL, NULL, 0)"
+            )
+        }
+
+        val database = Room.databaseBuilder<AppDatabase>(name = databaseFile.path)
+            .setDriver(BundledSQLiteDriver())
+            .build()
+        try {
+            val workspaces = database.getWorkspaceDao()
+            assertNull(workspaces.getWorkspace(7))
+
+            val workspace = WorkspaceEntity(
+                notebookId = 7,
+                activeNotePath = "ideas/note.md",
+                openTabs = listOf("ideas/note.md", null),
+                activeTabIndex = 0,
+                expandedFolders = setOf("ideas"),
+            )
+            workspaces.upsertWorkspace(workspace)
+            assertEquals(workspace, workspaces.getWorkspace(7))
+
+            database.getNotebooksDao().deleteNotebook(7)
+            assertNull(workspaces.getWorkspace(7))
+        } finally {
+            database.close()
+        }
     }
 
     /** An empty database as [version] of the app created it, from the schema Room exported for it. */

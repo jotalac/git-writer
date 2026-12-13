@@ -50,6 +50,7 @@ val coreModule = module {
     }
 
     single { get<AppDatabase>().getNotebooksDao() }
+    single { get<AppDatabase>().getWorkspaceDao() }
 
     single { SnackbarManager() }
 
@@ -75,6 +76,7 @@ val featureModules = module {
     single<NotebookRepository> {
         NotebookRepositoryImpl(
             notebookDao = get(),
+            workspaceDao = get(),
             activeNotebookManager = get(),
             gitSyncRepository = get(),
             notebookPathProvider = get(),
