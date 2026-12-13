@@ -66,6 +66,20 @@ class MarkdownEditorState(
         )
     }
 
+   // a range to scroll from the find state
+    var revealRange by mutableStateOf<TextRange?>(null)
+
+    // replace the text from the find and replace menu
+    fun replaceText(newText: String, selection: TextRange? = null) {
+        val length = newText.length
+        val range = selection ?: value.selection
+        updateValue(
+            TextFieldValue(text = newText, selection = TextRange(range.start.coerceIn(0, length), range.end.coerceIn(0, length))),
+            isSeparateEdit = true,
+        )
+        revealRange = selection
+    }
+
     private fun dispatchAction(action: EditorAction) {
         onActionState.value(action)
     }

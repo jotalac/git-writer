@@ -26,7 +26,7 @@ fun findAll(text: String, query: String, ignoreCase: Boolean = true): List<FindM
     return result
 }
 
-/** State for the editor's find bar (Ctrl+F). */
+/** State for the editor's find bar (Ctrl+F) and its replace row (Ctrl+R). */
 @Stable
 class MarkdownFindState {
     var isEnabled by mutableStateOf(true)
@@ -38,9 +38,16 @@ class MarkdownFindState {
         private set
     var currentIndex by mutableStateOf(0)
         private set
+    var isReplaceShown by mutableStateOf(false)
+        private set
+    var replacement by mutableStateOf("")
+        private set
 
-    fun open() {
+    val currentMatch: FindMatch? get() = matches.getOrNull(currentIndex)
+
+    fun open(withReplace: Boolean = false) {
         isOpen = true
+        if (withReplace) isReplaceShown = true
     }
 
     fun close() {
@@ -48,6 +55,16 @@ class MarkdownFindState {
         query = ""
         matches = emptyList()
         currentIndex = 0
+        isReplaceShown = false
+        replacement = ""
+    }
+
+    fun toggleReplace() {
+        isReplaceShown = !isReplaceShown
+    }
+
+    fun updateReplacement(newReplacement: String) {
+        replacement = newReplacement
     }
 
     fun updateQuery(newQuery: String, text: String) {
@@ -73,5 +90,36 @@ class MarkdownFindState {
         if (matches.isEmpty()) return null
         currentIndex = (currentIndex - 1 + matches.size) % matches.size
         return matches[currentIndex]
+    }
+
+    // text with the current match replaced with the replace word - null when nothing matches
+    fun replaceCurrent(text: String): String? {
+        updateText(text)
+        val match = currentMatch ?: return null
+
+        val newText = text.replaceRange(match.start, match.end, replacement)
+        val replacedEnd = match.start + replacement.length
+        matches = findAll(newText, query)
+        currentIndex = matches.indexOfFirst { it.start >= replacedEnd }.takeIf { it != -1 } ?: 0
+        return newText
+    }
+
+    // text with every match replaced, or null without a match.
+    fun replaceAll(text: String): String? {
+        val all = findAll(text, query)
+        if (all.isEmpty()) return null
+
+        val newText = buildString {
+            var copiedUntil = 0
+            for ((start, end) in all) {
+                append(text, copiedUntil, start)
+                append(replacement)
+                copiedUntil = end
+            }
+            append(text, copiedUntil, text.length)
+        }
+        matches = findAll(newText, query)
+        currentIndex = 0
+        return newText
     }
 }

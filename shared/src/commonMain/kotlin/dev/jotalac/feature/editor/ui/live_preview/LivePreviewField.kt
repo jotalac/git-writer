@@ -109,6 +109,15 @@ fun LivePreviewField(
         val cursorRect = layout.getCursorRect(preview.offsetMapping.originalToTransformed(value.selection.end))
         bringIntoViewRequester.bringIntoView(cursorRect.copy(top = cursorRect.top - 40f, bottom = cursorRect.bottom + 40f))
     }
+    // a range shown without focusing the field (the next match after a replace) - once the new text is laid out
+    LaunchedEffect(editorState.revealRange, layout) {
+        val range = editorState.revealRange ?: return@LaunchedEffect
+        if (layout == null) return@LaunchedEffect
+        val offset = preview.offsetMapping.originalToTransformed(range.start).coerceIn(0, layout.layoutInput.text.length)
+        val rect = layout.getCursorRect(offset)
+        bringIntoViewRequester.bringIntoView(rect.copy(top = rect.top - 40f, bottom = rect.bottom + 40f))
+        editorState.revealRange = null
+    }
 
     val uriHandler = LocalUriHandler.current
     var isOverLink by remember { mutableStateOf(false) }
