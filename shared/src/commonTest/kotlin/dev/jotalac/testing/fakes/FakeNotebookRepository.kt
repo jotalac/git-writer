@@ -2,6 +2,7 @@ package dev.jotalac.testing.fakes
 
 import dev.jotalac.feature.notebooks_management.domain.Notebook
 import dev.jotalac.feature.notebooks_management.domain.NotebookRepository
+import dev.jotalac.feature.notebooks_management.domain.Workspace
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -117,6 +118,23 @@ class FakeNotebookRepository : NotebookRepository {
 
     override suspend fun syncActiveNotePathOnDeleted(deletedPath: String): Result<Unit> {
         if (activeNote.value == deletedPath) activeNote.value = null
+        return Result.success(Unit)
+    }
+
+    /** The saved workspace of each notebook, what [loadWorkspace] returns. */
+    val workspaces = mutableMapOf<Long, Workspace>()
+
+    override suspend fun loadWorkspace(notebookId: Long): Workspace = workspaces[notebookId] ?: Workspace()
+
+    override suspend fun saveTabs(notebookId: Long, openTabs: List<String?>, activeTabIndex: Int): Result<Unit> {
+        val workspace = workspaces[notebookId] ?: Workspace()
+        workspaces[notebookId] = workspace.copy(openTabs = openTabs, activeTabIndex = activeTabIndex)
+        return Result.success(Unit)
+    }
+
+    override suspend fun saveExpandedFolders(notebookId: Long, folders: Set<String>): Result<Unit> {
+        val workspace = workspaces[notebookId] ?: Workspace()
+        workspaces[notebookId] = workspace.copy(expandedFolders = folders)
         return Result.success(Unit)
     }
 

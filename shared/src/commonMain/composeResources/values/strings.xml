@@ -125,6 +125,10 @@
     <string name="find_previous">Previous match</string>
     <string name="find_next">Next match</string>
     <string name="find_button">Find in note</string>
+    <string name="find_replace_placeholder">Replace</string>
+    <string name="find_replace">Replace</string>
+    <string name="find_replace_all">Replace all</string>
+    <string name="find_toggle_replace">Show replace</string>
     <string name="settings_github_link">Source code on GitHub</string>
     <string name="settings_docs_link">Documentation</string>
     <string name="open_existing_notebook">Import existing</string>

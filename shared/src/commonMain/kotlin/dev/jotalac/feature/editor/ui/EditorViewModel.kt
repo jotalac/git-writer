@@ -71,6 +71,9 @@ class EditorViewModel(
 
     private var nextTabId = 1L
 
+    // the notebook whose tabs are shown - null while they are being restored, so nothing is saved meanwhile
+    private var tabsNotebookId: Long? = null
+
     // the note whose content is currently held in noteText
     private var loadedNotePath: String? = null
 
@@ -105,20 +108,36 @@ class EditorViewModel(
             }
         }
 
-        /**
-         * reset the tabs when the active notebook changes - tabs from another notebook are stale
-         * sync notes for the newly create notebook
-        **/
+        // the tabs of a notebook are restored when it opens (also on app start) - tabs from another notebook are stale
         viewModelScope.launch {
-            var previousNotebookId: Long? = null
             notebookRepository.activeNotebookState
                 .map { it?.id }
+                .distinctUntilChanged()
                 .collect { notebookId ->
-                    if (previousNotebookId != null && notebookId != previousNotebookId) {
-                        saveNotesContent()
-                        resetTabs()
+                    // stop saving the tabs into the previous notebook
+                    val previousNotebookId = tabsNotebookId
+                    tabsNotebookId = null
+                    if (previousNotebookId != null) saveNotesContent()
+
+                    if (notebookId == null) {
+                        if (previousNotebookId != null) resetTabs()
+                    } else {
+                        restoreTabs(notebookId)
+                        tabsNotebookId = notebookId
                     }
-                    previousNotebookId = notebookId
+                }
+        }
+
+        // save the tabs of the notebook whenever they change
+        viewModelScope.launch {
+            _uiState
+                .map { state ->
+                    state.openedTabs.map { it.notePath } to state.openedTabs.indexOfFirst { it.id == state.activeTabId }
+                }
+                .distinctUntilChanged()
+                .collect { (openTabs, activeTabIndex) ->
+                    val notebookId = tabsNotebookId ?: return@collect
+                    notebookRepository.saveTabs(notebookId, openTabs, activeTabIndex.coerceAtLeast(0))
                 }
         }
 
@@ -351,6 +370,16 @@ class EditorViewModel(
                 }
             )
         }
+    }
+
+    private suspend fun restoreTabs(notebookId: Long) {
+        val workspace = notebookRepository.loadWorkspace(notebookId)
+        val tabs = workspace.openTabs.ifEmpty { listOf(null) }.map { EditorTabItem(id = nextTabId++, notePath = it) }
+        val activeTab = tabs.getOrNull(workspace.activeTabIndex) ?: tabs.first()
+        _uiState.update { it.copy(openedTabs = tabs, activeTabId = activeTab.id) }
+
+        // the open note decides - it is saved before the tabs, so it may be newer
+        applyNoteToActiveTab(notebookRepository.activeNotePath.first())
     }
 
     private fun resetTabs() {

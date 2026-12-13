@@ -125,6 +125,10 @@
     <string name="find_previous">上一个匹配项</string>
     <string name="find_next">下一个匹配项</string>
     <string name="find_button">在笔记中查找</string>
+    <string name="find_replace_placeholder">替换</string>
+    <string name="find_replace">替换</string>
+    <string name="find_replace_all">全部替换</string>
+    <string name="find_toggle_replace">显示替换</string>
     <string name="settings_github_link">GitHub 上的源代码</string>
     <string name="settings_docs_link">文档</string>
     <string name="open_existing_notebook">导入现有笔记本</string>

@@ -175,6 +175,44 @@ class EditorSidebarViewModelTest {
         assertTrue(viewModel.uiState.value.expandedFolders.isEmpty())
     }
 
+    @Test
+    fun `the open folders of a notebook are saved and come back when it opens again`() = sidebarTest {
+        val docs = folder("docs")
+        val viewModel = createViewModel()
+        openNotebook()
+        viewModel.awaitTree()
+
+        viewModel.toggleFolder(docs)
+        advanceUntilIdle()
+        assertEquals(setOf(docs), notebooks.workspaces[notebookDir.toString().hashCode().toLong()]?.expandedFolders)
+
+        openNotebook(directory = folder("other-notebook"))
+        advanceUntilIdle()
+        openNotebook()
+        advanceUntilIdle()
+
+        assertEquals(setOf(docs), viewModel.uiState.value.expandedFolders)
+    }
+
+    @Test
+    fun `a renamed folder stays open with the folders inside it and a deleted one is forgotten`() = sidebarTest {
+        val docs = folder("docs")
+        val drafts = folder("docs/drafts")
+        val other = folder("other")
+        val viewModel = createViewModel()
+        openNotebook()
+        viewModel.awaitTree()
+        viewModel.toggleFolder(docs)
+        viewModel.toggleFolder(drafts)
+        viewModel.toggleFolder(other)
+
+        viewModel.onAction(SidebarAction.RenameItem(newName = "papers", path = docs))
+        viewModel.onAction(SidebarAction.DeleteItem(other))
+        advanceUntilIdle()
+
+        assertEquals(setOf(pathOf("papers"), pathOf("papers/drafts")), viewModel.uiState.value.expandedFolders)
+    }
+
     // --- what is visible in the tree
 
     private val note = FileNode.File("note.md", "/nb/docs/note.md")
@@ -611,6 +649,28 @@ class EditorSidebarViewModelTest {
         advanceUntilIdle()
 
         assertNull(viewModel.uiState.value.itemToRename)
+    }
+
+    @Test
+    fun `the remembered note of another notebook does not start renaming it`() = sidebarTest {
+        val otherNotebookDir = Path(SystemTemporaryDirectory, "git_writer_sidebar_test_${Random.nextInt()}")
+        SystemFileSystem.createDirectories(otherNotebookDir)
+        try {
+            val otherNote = Path(otherNotebookDir, "note.md").also {
+                SystemFileSystem.sink(it).buffered().use { sink -> sink.writeString("content") }
+            }.toString()
+            val viewModel = loadedViewModel()
+
+            // its note arrives while the tree of the previous notebook is still shown
+            notebooks.activeNote.value = otherNote
+            openNotebook(directory = otherNotebookDir.toString())
+            viewModel.awaitTree { it.path == otherNotebookDir.toString() }
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.itemToRename)
+        } finally {
+            otherNotebookDir.deleteRecursively()
+        }
     }
 
     @Test

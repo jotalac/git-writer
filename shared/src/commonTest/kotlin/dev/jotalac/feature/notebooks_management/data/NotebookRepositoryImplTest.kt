@@ -9,11 +9,13 @@ import dev.jotalac.feature.git_sync.encryption.NotebookEncryption
 import dev.jotalac.feature.git_sync.encryption.PasswordRequiredException
 import dev.jotalac.feature.git_sync.encryption.WrongPasswordException
 import dev.jotalac.feature.notebooks_management.domain.Notebook
+import dev.jotalac.feature.notebooks_management.domain.Workspace
 import dev.jotalac.feature.notebooks_management.domain.NotebookPathProvider
 import dev.jotalac.testing.fakes.FakeMailboxRepository
 import dev.jotalac.testing.fakes.FakeMirrorRepository
 import dev.jotalac.testing.fakes.FakeGitSyncRepository
 import dev.jotalac.testing.fakes.FakeNotebookDao
+import dev.jotalac.testing.fakes.FakeWorkspaceDao
 import dev.jotalac.testing.fakes.InMemoryDataStore
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -32,6 +34,7 @@ import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
+import kotlinx.io.readString
 import kotlinx.io.writeString
 
 /*
@@ -42,6 +45,7 @@ class NotebookRepositoryImplTest {
 
     private val dao = FakeNotebookDao()
     private val activeNotebookManager = ActiveNotebookManager(InMemoryDataStore())
+    private val workspaceDao = FakeWorkspaceDao()
     private val gitSync = FakeGitSyncRepository()
 
     /** What the platform reports as the default notebooks folder - on iOS it contains the app container. */
@@ -49,6 +53,7 @@ class NotebookRepositoryImplTest {
 
     private val repository = NotebookRepositoryImpl(
         notebookDao = dao,
+        workspaceDao = workspaceDao,
         activeNotebookManager = activeNotebookManager,
         gitSyncRepository = gitSync,
         notebookPathProvider = object : NotebookPathProvider {
@@ -237,6 +242,35 @@ class NotebookRepositoryImplTest {
         assertEquals("https://example.com/team.git", saved.remoteUrl)
         assertEquals("me", saved.remoteUsername)
         assertEquals("token", saved.remotePassword)
+    }
+
+    @Test
+    fun `a new notebook ignores the system files of macOS and Windows`() = runTest {
+        createNotebook("Work")
+
+        val ignored = SystemFileSystem.source(Path(pathOf("Work/.gitignore"))).buffered().use { it.readString() }.lines()
+        assertTrue(ignored.containsAll(listOf(".DS_Store", "Thumbs.db", "desktop.ini")))
+    }
+
+    @Test
+    fun `an empty cloned remote gets the default gitignore`() = runTest {
+        gitSync.onClone = { destination -> SystemFileSystem.createDirectories(Path(destination, ".git")) }
+
+        repository.cloneNotebook("Team", pathOf("Team"), "https://example.com/team.git", "token").getOrThrow()
+
+        assertTrue(exists(pathOf("Team/.gitignore")))
+    }
+
+    @Test
+    fun `a cloned remote with notes is left as it is`() = runTest {
+        gitSync.onClone = { destination ->
+            SystemFileSystem.createDirectories(Path(destination, ".git"))
+            SystemFileSystem.sink(Path(destination, "note.md")).buffered().use { it.writeString("content") }
+        }
+
+        repository.cloneNotebook("Team", pathOf("Team"), "https://example.com/team.git", "token").getOrThrow()
+
+        assertFalse(exists(pathOf("Team/.gitignore")))
     }
 
     // --- deleting
@@ -456,19 +490,100 @@ class NotebookRepositoryImplTest {
     }
 
     @Test
-    fun `switching notebooks closes the note of the previous one`() = runTest {
+    fun `each notebook remembers its own open note`() = runTest {
         val work = createNotebook("Work")
         val home = createNotebook("Home")
         repository.activateNotebook(work.id).getOrThrow()
-        repository.activateNote(file("Work/note.md")).getOrThrow()
+        val note = file("Work/note.md")
+        repository.activateNote(note).getOrThrow()
 
         repository.activateNotebook(home.id).getOrThrow()
-
         assertNull(repository.activeNotePath.first())
+
+        repository.activateNotebook(work.id).getOrThrow()
+        assertEquals(note, repository.activeNotePath.first())
+    }
+
+    // --- workspace: the tabs and open folders of each notebook
+
+    @Test
+    fun `the tabs and open folders of a notebook come back and other notebooks have their own`() = runTest {
+        val work = createNotebook("Work")
+        val home = createNotebook("Home")
+        val first = file("Work/first.md")
+        val second = file("Work/ideas/second.md")
+
+        repository.saveTabs(work.id, listOf(first, null, second), activeTabIndex = 2).getOrThrow()
+        repository.saveExpandedFolders(work.id, setOf(pathOf("Work/ideas"))).getOrThrow()
+
+        assertEquals(
+            Workspace(listOf(first, null, second), activeTabIndex = 2, expandedFolders = setOf(pathOf("Work/ideas"))),
+            repository.loadWorkspace(work.id),
+        )
+        assertEquals(Workspace(), repository.loadWorkspace(home.id))
+    }
+
+    @Test
+    fun `the paths are kept relative to the notebook so a moved notebook folder still finds them`() = runTest {
+        val work = createNotebook("Work")
+        repository.saveTabs(work.id, listOf(file("Work/note.md")), activeTabIndex = 0).getOrThrow()
+        assertEquals(listOf<String?>("note.md"), workspaceDao.getWorkspace(work.id)?.openTabs)
+
+        // the notebook folder moved - e.g. renamed, or the app folder of an iOS reinstall
+        SystemFileSystem.atomicMove(Path(pathOf("Work")), Path(pathOf("Job")))
+        dao.upsertNotebook(dao.getNotebookById(work.id)!!.copy(directoryPath = pathOf("Job")))
+
+        assertEquals(listOf<String?>(pathOf("Job/note.md")), repository.loadWorkspace(work.id).openTabs)
+    }
+
+    @Test
+    fun `notes and folders deleted meanwhile are left out and the active tab stays on its note`() = runTest {
+        val work = createNotebook("Work")
+        val kept = file("Work/kept.md")
+        val active = file("Work/active.md")
+        file("Work/old/gone.md")
+        repository.saveTabs(work.id, listOf(pathOf("Work/old/gone.md"), kept, active), activeTabIndex = 2).getOrThrow()
+        repository.saveExpandedFolders(work.id, setOf(pathOf("Work/old"))).getOrThrow()
+
+        // deleted on another device and pulled in by a sync
+        Path(pathOf("Work/old")).deleteRecursively()
+
+        val workspace = repository.loadWorkspace(work.id)
+        assertEquals(listOf<String?>(kept, active), workspace.openTabs)
+        assertEquals(1, workspace.activeTabIndex)
+        assertEquals(emptySet(), workspace.expandedFolders)
+    }
+
+    @Test
+    fun `tabs and folders of another notebook are never saved into this one`() = runTest {
+        val work = createNotebook("Work")
+        createNotebook("Home")
+        val note = file("Work/note.md")
+        repository.saveTabs(work.id, listOf(note), activeTabIndex = 0).getOrThrow()
+        repository.saveExpandedFolders(work.id, setOf(pathOf("Work"), pathOf("Work/ideas"))).getOrThrow()
+
+        // while switching notebooks the editor may still show the tabs of the other one
+        repository.saveTabs(work.id, listOf(file("Home/other.md")), activeTabIndex = 0).getOrThrow()
+        repository.saveExpandedFolders(work.id, setOf(pathOf("Home/folder"))).getOrThrow()
+
+        assertEquals(listOf<String?>(note), repository.loadWorkspace(work.id).openTabs)
+        // the notebook folder itself ("expand all" adds it) is not stored
+        assertEquals(setOf("ideas"), workspaceDao.getWorkspace(work.id)?.expandedFolders)
+    }
+
+    @Test
+    fun `deleting a notebook deletes its workspace`() = runTest {
+        val work = createNotebook("Work")
+        repository.saveTabs(work.id, listOf(file("Work/note.md")), activeTabIndex = 0).getOrThrow()
+
+        repository.deleteNotebook(work.id).getOrThrow()
+
+        assertNull(workspaceDao.getWorkspace(work.id))
     }
 
     @Test
     fun `moving a folder moves the open note inside it along`() = runTest {
+        repository.activateNotebook(createNotebook("nb").id).getOrThrow()
         repository.activateNote(pathOf("nb/ideas/note.md")).getOrThrow()
 
         repository.syncActiveNotePathOnMoved(pathOf("nb/ideas"), pathOf("nb/archive/ideas")).getOrThrow()
@@ -478,6 +593,7 @@ class NotebookRepositoryImplTest {
 
     @Test
     fun `deleting a folder closes the note inside it but not one in a folder with a longer name`() = runTest {
+        repository.activateNotebook(createNotebook("nb").id).getOrThrow()
         val note = pathOf("nb/notes2/note.md")
         repository.activateNote(note).getOrThrow()
 
@@ -497,6 +613,9 @@ class NotebookRepositoryImplTest {
     @Test
     fun `on iOS the open note is found again after the app is reinstalled`() = runTest {
         defaultNotebookDirectory = iosContainer(firstInstall) + "Documents/git-writer-notes"
+        // stored without the container part, the way the repository saves it
+        val notebookId = dao.upsertNotebook(NotebookEntity(0, "nb", "Documents/git-writer-notes/nb", null, null, null))
+        activeNotebookManager.setActiveNotebook(notebookId)
         repository.activateNote(iosContainer(firstInstall) + "Documents/git-writer-notes/nb/note.md").getOrThrow()
 
         defaultNotebookDirectory = iosContainer(reinstall) + "Documents/git-writer-notes"

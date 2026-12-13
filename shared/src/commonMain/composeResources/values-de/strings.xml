@@ -125,6 +125,10 @@
     <string name="find_previous">Vorheriger Treffer</string>
     <string name="find_next">Nächster Treffer</string>
     <string name="find_button">In Notiz suchen</string>
+    <string name="find_replace_placeholder">Ersetzen</string>
+    <string name="find_replace">Ersetzen</string>
+    <string name="find_replace_all">Alle ersetzen</string>
+    <string name="find_toggle_replace">Ersetzen anzeigen</string>
     <string name="settings_github_link">Quellcode auf GitHub</string>
     <string name="settings_docs_link">Dokumentation</string>
     <string name="open_existing_notebook">Vorhandenes importieren</string>

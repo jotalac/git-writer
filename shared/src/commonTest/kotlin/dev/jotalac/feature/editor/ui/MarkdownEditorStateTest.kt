@@ -107,6 +107,32 @@ class MarkdownEditorStateTest {
     }
 
     @Test
+    fun `a replace from the find bar selects and reveals the next match without focusing and undoes at once`() {
+        var focusRequests = 0
+        editorState.requestFieldFocus = { focusRequests++ }
+
+        editorState.replaceText("1st line\nsecond line", selection = TextRange(9, 15))
+
+        assertEquals("1st line\nsecond line", lastText())
+        assertEquals(TextRange(9, 15), editorState.value.selection)
+        assertEquals(TextRange(9, 15), editorState.revealRange)
+        assertEquals(0, focusRequests)
+
+        editorState.undo()
+        assertEquals("first line\nsecond line", editorState.value.text)
+    }
+
+    @Test
+    fun `a replace without a selection keeps the cursor inside the shorter text`() {
+        editorState.onValueChange(typed("first line\nsecond line", cursor = 20))
+
+        editorState.replaceText("short")
+
+        assertEquals(TextRange(5), editorState.value.selection)
+        assertEquals(null, editorState.revealRange)
+    }
+
+    @Test
     fun `a text changed outside the editor keeps the cursor where it can be`() {
         editorState.onValueChange(typed("first line\nsecond line", cursor = 20))
 

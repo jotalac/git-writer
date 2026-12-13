@@ -8,8 +8,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.unit.dp
 
 /*
@@ -85,5 +87,26 @@ internal fun DrawScope.drawQuoteBars(
             size = Size(width, bottom - top),
             cornerRadius = CornerRadius(width / 2),
         )
+    }
+}
+
+// highlighted ranges (the matches of the find bar) - offsets in the note's text, moved by the hidden syntax. A range
+// inside hidden syntax has no width in the shown text and gets no highlight
+internal fun DrawScope.drawHighlights(
+    layout: TextLayoutResult,
+    ranges: List<TextRange>,
+    currentIndex: Int,
+    mapping: OffsetMapping,
+    color: Color,
+    currentColor: Color,
+) {
+    val textLength = layout.layoutInput.text.length
+    ranges.forEachIndexed { index, range ->
+        val start = mapping.originalToTransformed(range.start).coerceIn(0, textLength)
+        val end = mapping.originalToTransformed(range.end).coerceIn(start, textLength)
+        if (end > start) {
+            // the path of a range that wraps onto the next line covers both parts
+            drawPath(layout.getPathForRange(start, end), if (index == currentIndex) currentColor else color)
+        }
     }
 }

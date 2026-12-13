@@ -121,9 +121,13 @@
     <string name="new_tab">Nueva pestaña</string>
     <string name="open_new_file_message">Abrir nuevo archivo</string>
     <string name="find_placeholder">Encontrar</string>
-    <string name="find_previous">Requisitos previos</string>
-    <string name="find_next">Otro partido</string>
+    <string name="find_previous">Coincidencia anterior</string>
+    <string name="find_next">Siguiente coincidencia</string>
     <string name="find_button">Buscar en la nota</string>
+    <string name="find_replace_placeholder">Reemplazar</string>
+    <string name="find_replace">Reemplazar</string>
+    <string name="find_replace_all">Reemplazar todo</string>
+    <string name="find_toggle_replace">Mostrar reemplazar</string>
     <string name="navigate_back">Atrás</string>
     <string name="settings_github_link">Código fuente en GitHub</string>
     <string name="settings_docs_link">Documentación</string>

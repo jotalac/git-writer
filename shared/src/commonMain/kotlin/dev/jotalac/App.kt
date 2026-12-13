@@ -46,6 +46,7 @@ fun App(
 
     applyAppLanguage(settingsState.language)
 
+    val navController = rememberNavController()
     key(settingsState.language) {
         AppTheme(
             darkTheme = isDarkTheme,
@@ -64,7 +65,6 @@ fun App(
                 LocalNoteFont provides settingsState.font,
             ) {
                 AppWindowLayout(titleBarHost) {
-                    val navController = rememberNavController()
                     NavHost(navController = navController, startDestination = Route.MainApp) {
                         composable<Route.MainApp> {
                             EditorScreen(

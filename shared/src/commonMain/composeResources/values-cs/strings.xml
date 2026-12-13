@@ -125,6 +125,10 @@
     <string name="find_previous">Předchozí shoda</string>
     <string name="find_next">Další shoda</string>
     <string name="find_button">Najít v poznámce</string>
+    <string name="find_replace_placeholder">Nahradit</string>
+    <string name="find_replace">Nahradit</string>
+    <string name="find_replace_all">Nahradit vše</string>
+    <string name="find_toggle_replace">Zobrazit nahrazení</string>
     <string name="settings_github_link">Zdrojový kód na GitHubu</string>
     <string name="settings_docs_link">Dokumentace</string>
     <string name="open_existing_notebook">Importovat existující</string>

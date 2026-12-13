@@ -112,11 +112,30 @@ fun MarkdownEditor(
         wasKeyboardOpen = isKeyboardOpen
     }
 
+    // the highlighted matches follow the edits made while the find bar is open
+    LaunchedEffect(editorState.value.text) {
+        findState.updateText(editorState.value.text)
+    }
+
+    val findHighlights = remember(findState.matches) { findState.matches.map { TextRange(it.start, it.end) } }
+
     fun selectMatch(match: FindMatch?) {
         match?.let { editorState.select(TextRange(it.start, it.end)) }
     }
 
+    // Enter replaces while the replace field has the focus
+    var isReplaceFocused by remember { mutableStateOf(false) }
+
+    // the replace keeps the focus in the find bar, the next match is scrolled to - replace all only keeps the cursor
+    fun replace(all: Boolean) {
+        val text = editorState.value.text
+        val newText = (if (all) findState.replaceAll(text) else findState.replaceCurrent(text)) ?: return
+        val nextMatch = findState.currentMatch?.takeUnless { all }
+        editorState.replaceText(newText, nextMatch?.let { TextRange(it.start, it.end) })
+    }
+
     fun closeFindBar() {
+        isReplaceFocused = false
         findState.close()
         surfaceFocusRequester.requestFocusSafely()
     }
@@ -142,6 +161,8 @@ fun MarkdownEditor(
                     onFindQueryFocus = { findQueryFocusRequester.requestFocusSafely() },
                     onSelectMatch = ::selectMatch,
                     onCloseFindBar = ::closeFindBar,
+                    isReplaceFocused = isReplaceFocused && findState.isReplaceShown,
+                    onReplace = { replace(all = false) },
                 )
             },
         contentAlignment = Alignment.TopCenter
@@ -152,7 +173,7 @@ fun MarkdownEditor(
                 .padding(bottom = if (isToolbarShown) toolbarHeight else 0.dp)
                 .verticalScroll(scrollState)
                 .unfocusEditorOnPress()
-                .padding(top = if (findState.isOpen) 50.dp else 0.dp),
+                .padding(top = if (!findState.isOpen) 0.dp else if (findState.isReplaceShown) 100.dp else 50.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
@@ -167,7 +188,11 @@ fun MarkdownEditor(
                 }
 
                 MaterialTheme(typography = MaterialTheme.typography.withFontFamily(LocalNoteFont.current.fontFamily)) {
-                    LivePreviewField(editorState = editorState)
+                    LivePreviewField(
+                        editorState = editorState,
+                        highlights = findHighlights,
+                        currentHighlight = findState.currentIndex,
+                    )
                 }
 
 
@@ -191,6 +216,9 @@ fun MarkdownEditor(
                 onNext = { selectMatch(findState.findNext()) },
                 onPrevious = { selectMatch(findState.findPrevious()) },
                 onClose = ::closeFindBar,
+                onReplace = { replace(all = false) },
+                onReplaceAll = { replace(all = true) },
+                onReplaceFocusChange = { isReplaceFocused = it },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .widthIn(max = 500.dp)
@@ -238,7 +266,7 @@ fun MarkdownEditor(
     }
 }
 
-/** The shortcuts of the whole editor (a key down [event]) - undo, the tabs, the find bar. */
+/** The shortcuts of the whole editor (a key down [event]) - undo, the tabs, the find and replace bar. */
 private fun handleEditorShortcut(
     event: KeyEvent,
     editorState: MarkdownEditorState,
@@ -247,6 +275,8 @@ private fun handleEditorShortcut(
     onFindQueryFocus: () -> Unit,
     onSelectMatch: (FindMatch?) -> Unit,
     onCloseFindBar: () -> Unit,
+    isReplaceFocused: Boolean,
+    onReplace: () -> Unit,
 ): Boolean {
     val isShortcut = event.isCtrlPressed || event.isMetaPressed
 
@@ -265,16 +295,28 @@ private fun handleEditorShortcut(
         }
     }
 
-    // open the find bar (Ctrl+F, or / outside the text), or focus its query field when it is open already
-    if (isShortcut && event.key == Key.F || event.key == Key.Slash && !editorState.isFocused) {
+    // open the find bar (Ctrl+F, or / outside the text), or focus its query field when it is open already -
+    // a / typed into the open find bar is just typed
+    if (isShortcut && event.key == Key.F || event.key == Key.Slash && !editorState.isFocused && !findState.isOpen) {
         if (findState.isOpen) onFindQueryFocus() else findState.open()
         return true
     }
 
-    // moving between the matches while the find bar is open
+    // the same with the replace row shown (Ctrl+R)
+    if (isShortcut && event.key == Key.R) {
+        val wasOpen = findState.isOpen
+        findState.open(withReplace = true)
+        if (wasOpen) onFindQueryFocus()
+        return true
+    }
+
+    // moving between the matches while the find bar is open - in the replace field, Enter replaces
     if (findState.isOpen) {
         when (event.key) {
-            Key.Enter -> onSelectMatch(if (event.isShiftPressed) findState.findPrevious() else findState.findNext())
+            Key.Enter -> when {
+                isReplaceFocused && !event.isShiftPressed -> onReplace()
+                else -> onSelectMatch(if (event.isShiftPressed) findState.findPrevious() else findState.findNext())
+            }
             Key.Escape -> onCloseFindBar()
             else -> return false
         }

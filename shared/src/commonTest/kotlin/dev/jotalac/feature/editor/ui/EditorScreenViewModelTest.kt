@@ -6,6 +6,7 @@ import dev.jotalac.core.utils.RemoteStatusMonitor
 import dev.jotalac.core.utils.SnackbarManager
 import dev.jotalac.core.utils.SnackbarText
 import dev.jotalac.feature.notebooks_management.domain.Notebook
+import dev.jotalac.feature.notebooks_management.domain.Workspace
 import dev.jotalac.feature.git_sync.encryption.EncryptedGitSync
 import dev.jotalac.testing.fakes.FakeEditorRepository
 import dev.jotalac.testing.fakes.FakeMailboxRepository
@@ -370,6 +371,33 @@ class EditorScreenViewModelTest {
         advanceUntilIdle()
 
         assertEquals(firstTabId, viewModel.uiState.value.activeTabId)
+    }
+
+    @Test
+    fun `the tabs of a notebook come back when it opens`() = viewModelTest {
+        val otherNote = "/notebook/other.md"
+        editor.existingPaths += notePath
+        notebooks.workspaces[1] = Workspace(listOf(otherNote, null, notePath), activeTabIndex = 2)
+        notebooks.activate(notePath)
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(otherNote, null, notePath), state.openedTabs.map { it.notePath })
+        assertEquals(state.openedTabs.last().id, state.activeTabId)
+    }
+
+    @Test
+    fun `the tabs are saved for the notebook when they change`() = viewModelTest {
+        editor.existingPaths += notePath
+        notebooks.activate(notePath)
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onAction(EditorAction.NewTab)
+        advanceUntilIdle()
+
+        assertEquals(Workspace(listOf(notePath, null), activeTabIndex = 1), notebooks.workspaces[1])
     }
 
     @Test
