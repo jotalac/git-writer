@@ -84,8 +84,11 @@ class NotebookRepositoryImpl(
             // create the base directory
             val baseDirectory = PlatformFile(directoryPath)
             baseDirectory.createDirectories()
+
+            // add images directory and default .gitignore
             val imagesDirectory = (baseDirectory / "images")
             imagesDirectory.createDirectories()
+            addGitIgnoreToNotebook(baseDirectory)
 
             // make sure the image directory is not dropped on git sync
             (imagesDirectory / ".gitkeep").write(ByteArray(0))
@@ -106,6 +109,23 @@ class NotebookRepositoryImpl(
             }
         }
     }
+
+    private suspend fun addGitIgnoreToNotebook(directory: PlatformFile) {
+        val defaultIgnored = listOf(
+            ".DS_Store", "._*", "*.icloud", // macos
+            "Thumbs.db", "desktop.ini", // windows
+            ".directory", ".Trash-*", // linux
+            "*~", "*.swp", ".obsidian" // other editors
+        )
+
+        suspendRunCatching {
+            (directory / ".gitignore").writeString(defaultIgnored.joinToString(separator = "\n"))
+        }
+    }
+
+    // nothing but the .git folder
+    private fun isEmptyRepository(directoryPath: String): Boolean =
+        SystemFileSystem.list(Path(directoryPath)).all { it.name == ".git" }
 
     override suspend fun openExistingNotebook(directoryPath: String): Result<Notebook> =
         withContext(Dispatchers.IO) {
@@ -220,6 +240,11 @@ class NotebookRepositoryImpl(
                     }
             } else {
                 null
+            }
+
+            // add the default .gitignore to the empty cloned repo
+            if (encryptionKey == null && isEmptyRepository(directoryPath)) {
+                addGitIgnoreToNotebook(baseDirectory)
             }
 
             // save notebook to database

@@ -34,6 +34,7 @@ import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
+import kotlinx.io.readString
 import kotlinx.io.writeString
 
 /*
@@ -241,6 +242,35 @@ class NotebookRepositoryImplTest {
         assertEquals("https://example.com/team.git", saved.remoteUrl)
         assertEquals("me", saved.remoteUsername)
         assertEquals("token", saved.remotePassword)
+    }
+
+    @Test
+    fun `a new notebook ignores the system files of macOS and Windows`() = runTest {
+        createNotebook("Work")
+
+        val ignored = SystemFileSystem.source(Path(pathOf("Work/.gitignore"))).buffered().use { it.readString() }.lines()
+        assertTrue(ignored.containsAll(listOf(".DS_Store", "Thumbs.db", "desktop.ini")))
+    }
+
+    @Test
+    fun `an empty cloned remote gets the default gitignore`() = runTest {
+        gitSync.onClone = { destination -> SystemFileSystem.createDirectories(Path(destination, ".git")) }
+
+        repository.cloneNotebook("Team", pathOf("Team"), "https://example.com/team.git", "token").getOrThrow()
+
+        assertTrue(exists(pathOf("Team/.gitignore")))
+    }
+
+    @Test
+    fun `a cloned remote with notes is left as it is`() = runTest {
+        gitSync.onClone = { destination ->
+            SystemFileSystem.createDirectories(Path(destination, ".git"))
+            SystemFileSystem.sink(Path(destination, "note.md")).buffered().use { it.writeString("content") }
+        }
+
+        repository.cloneNotebook("Team", pathOf("Team"), "https://example.com/team.git", "token").getOrThrow()
+
+        assertFalse(exists(pathOf("Team/.gitignore")))
     }
 
     // --- deleting

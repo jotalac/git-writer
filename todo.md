@@ -2,13 +2,12 @@
 
 ## high priority
 
-- add some quick menu in the editor where there will be some changes such as changing the spell check language - that is what is change in the settings the most, and have to always go you of the editor
-- save the expanded folder to database (so that the file tree looks the same on freash app open)+ save all tabs that were opened - on notebook close delete the expanded folders from database - keep it only for one active notebook
 - add global .gitignore file when creating the notebook - add there the .DS_store, and other common files that shouldnt be commited
 
 ## medium priority
 
 - full-text-search across full notebook
+- add some quick menu in the editor where there will be some changes such as changing the spell check language - that is what is change in the settings the most, and have to always go you of the editor
 
 - display diff on conflicted files on sync
 - add real check for ssh urls to see if they are reachable - something simillar like the http reachability but for ssh
