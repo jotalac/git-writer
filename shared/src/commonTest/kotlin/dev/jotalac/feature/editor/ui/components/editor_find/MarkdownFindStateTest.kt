@@ -89,6 +89,37 @@ class MarkdownFindStateTest {
     }
 
     @Test
+    fun `the matches move with the text edited while searching`() {
+        val find = MarkdownFindState().apply { updateQuery("milk", text) }
+        find.findNext()
+
+        find.updateText("new line\n$text")
+
+        assertEquals(listOf(FindMatch(20, 24), FindMatch(31, 35), FindMatch(50, 54)), find.matches)
+        assertEquals(1, find.currentIndex)
+    }
+
+    @Test
+    fun `deleting the current match keeps the current one among the rest`() {
+        val find = MarkdownFindState().apply { updateQuery("milk", text) }
+        find.findPrevious()
+
+        find.updateText(text.removeSuffix("MILK"))
+
+        assertEquals(2, find.matches.size)
+        assertEquals(1, find.currentIndex)
+    }
+
+    @Test
+    fun `editing without a search finds nothing`() {
+        val find = MarkdownFindState()
+
+        find.updateText(text)
+
+        assertTrue(find.matches.isEmpty())
+    }
+
+    @Test
     fun `closing the find bar clears the search`() {
         val find = MarkdownFindState().apply {
             open()

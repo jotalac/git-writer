@@ -112,6 +112,13 @@ fun MarkdownEditor(
         wasKeyboardOpen = isKeyboardOpen
     }
 
+    // the highlighted matches follow the edits made while the find bar is open
+    LaunchedEffect(editorState.value.text) {
+        findState.updateText(editorState.value.text)
+    }
+
+    val findHighlights = remember(findState.matches) { findState.matches.map { TextRange(it.start, it.end) } }
+
     fun selectMatch(match: FindMatch?) {
         match?.let { editorState.select(TextRange(it.start, it.end)) }
     }
@@ -167,7 +174,11 @@ fun MarkdownEditor(
                 }
 
                 MaterialTheme(typography = MaterialTheme.typography.withFontFamily(LocalNoteFont.current.fontFamily)) {
-                    LivePreviewField(editorState = editorState)
+                    LivePreviewField(
+                        editorState = editorState,
+                        highlights = findHighlights,
+                        currentHighlight = findState.currentIndex,
+                    )
                 }
 
 

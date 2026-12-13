@@ -64,6 +64,8 @@ import org.jetbrains.compose.resources.stringResource
 fun LivePreviewField(
     editorState: MarkdownEditorState,
     modifier: Modifier = Modifier,
+    highlights: List<TextRange> = emptyList(),
+    currentHighlight: Int = -1,
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -184,6 +186,10 @@ fun LivePreviewField(
                             )
                             drawQuoteBars(drawnLayout, preview.quoteBars, colors.outlineVariant)
                             drawListBullets(drawnLayout, preview.bullets, colors.onSurface.copy(alpha = 0.7f), textStyle.fontSize.toPx())
+                            drawHighlights(
+                                drawnLayout, highlights, currentHighlight, preview.offsetMapping,
+                                color = colors.primary.copy(alpha = 0.3f), currentColor = colors.primary.copy(alpha = 0.45f),
+                            )
                         }
                         .drawWithContent {
                             drawContent()
@@ -230,12 +236,6 @@ internal class LayoutHolder {
 
 private fun TextLayoutResult.isLayoutOf(preview: LivePreviewText): Boolean =
     layoutInput.text.text == preview.transformed.text.text
-
-/**
- * The selection the syntax is shown at - none while the field is not focused, so the whole note is a preview.
- * While a pointer is down it stays the one from before: the text would move under the pointer, and the pointer
- * would select somewhere else in the moved text
- **/
 
 @Composable
 private fun rememberShownSelection(editorState: MarkdownEditorState, isPointerDown: Boolean): TextRange? {

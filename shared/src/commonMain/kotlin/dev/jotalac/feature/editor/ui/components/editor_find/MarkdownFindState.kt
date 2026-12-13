@@ -56,6 +56,13 @@ class MarkdownFindState {
         currentIndex = 0
     }
 
+    // the note was edited while searching - the matches move with the text, the current one stays where it was
+    fun updateText(text: String) {
+        if (query.isEmpty()) return
+        matches = findAll(text, query)
+        currentIndex = currentIndex.coerceIn(0, (matches.size - 1).coerceAtLeast(0))
+    }
+
     fun findNext(): FindMatch? {
         if (matches.isEmpty()) return null
         currentIndex = (currentIndex + 1) % matches.size
