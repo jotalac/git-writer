@@ -2,8 +2,6 @@
 
 ## high priority
 
-- add global .gitignore file when creating the notebook - add there the .DS_store, and other common files that shouldnt be commited
-
 ## medium priority
 
 - full-text-search across full notebook
