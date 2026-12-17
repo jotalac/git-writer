@@ -4,6 +4,7 @@ import dev.jotalac.core.data.UserSettings
 import dev.jotalac.core.domain.GitConflictResolutionStrategy
 import dev.jotalac.core.utils.SnackbarManager
 import dev.jotalac.core.utils.SnackbarText
+import dev.jotalac.core.utils.rootCauseMessage
 import dev.jotalac.feature.git_sync.domain.GitSyncRepository
 import dev.jotalac.feature.git_sync.domain.GitSyncStatus
 import dev.jotalac.feature.git_sync.encryption.EncryptedGitSync
@@ -73,7 +74,7 @@ class EditorSyncController(
             }
         }.onFailure { errorResult ->
             state.update { it.copy(gitSyncStatus = GitSyncStatus.GitSyncFailed) }
-            snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_sync, errorResult.message))
+            snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_sync, errorResult.rootCauseMessage))
         }
     }
 
@@ -99,7 +100,7 @@ class EditorSyncController(
                 pushResolvedConflicts(notebook)
             }
         }.onFailure {
-            snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_resolve_conflict, it.message))
+            snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_resolve_conflict, it.rootCauseMessage))
         }
     }
 
@@ -116,7 +117,7 @@ class EditorSyncController(
             snackbarManager.showMessage(SnackbarText.resource(Res.string.msg_sync_aborted))
             state.update { it.copy(conflictedFiles = emptyList(), gitSyncStatus = GitSyncStatus.UpToDate) }
         }.onFailure {
-            snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_abort_sync, it.message))
+            snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_abort_sync, it.rootCauseMessage))
         }
     }
 
@@ -134,7 +135,7 @@ class EditorSyncController(
             pushResolvedConflicts(notebook)
         }.onFailure {
             state.update { it.copy(gitSyncStatus = GitSyncStatus.GitSyncFailed) }
-            snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_resolve_conflicts, it.message))
+            snackbarManager.showMessage(SnackbarText.message(Res.string.err_failed_resolve_conflicts, it.rootCauseMessage))
         }
     }
 
@@ -159,7 +160,7 @@ class EditorSyncController(
             snackbarManager.showMessage(SnackbarText.resource(Res.string.msg_conflicts_resolved))
         }.onFailure {
             state.update { it.copy(gitSyncStatus = GitSyncStatus.GitSyncFailed) }
-            snackbarManager.showMessage(SnackbarText.message(Res.string.err_push_after_resolve, it.message))
+            snackbarManager.showMessage(SnackbarText.message(Res.string.err_push_after_resolve, it.rootCauseMessage))
         }
     }
 
