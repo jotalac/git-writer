@@ -75,6 +75,8 @@ compose.desktop {
 
             linux {
                 iconFile.set(project.file("launcher_icons/icon.png"))
+                shortcut = true
+                appCategory = "Office"
             }
 
             windows {
