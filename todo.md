@@ -3,13 +3,13 @@
 ## high priority
 
 - add some time to finish the sync on ios devices when the app closes - solution from reddit: `wrapping that one sync in beginBackgroundTask would give it time to finish.`
-- sync peridocialy even when the app is in the background (like once every 3h) - when when user doesnt have internet connection at the moment of the app open, it would still be up to date
 
 ## medium priority
 
 - full-text-search across full notebook
 - add some quick menu in the editor where there will be some changes such as changing the spell check language - that is what is change in the settings the most, and have to always go you of the editor
 
+- sync peridocialy even when the app is in the background (like once every 3h) - when when user doesnt have internet connection at the moment of the app open, it would still be up to date (on mobile)
 - display diff on conflicted files on sync
 - add real check for ssh urls to see if they are reachable - something simillar like the http reachability but for ssh
 - support users custom certificates for desktop (Android and iOS already works) - can be easily fixed by configuring the global gitconfig with sslVerify to false for specified domain

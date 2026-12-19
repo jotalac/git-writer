@@ -12,6 +12,40 @@
 # Compose desktop reads its resources from the classpath by name.
 -keep class git_writer.shared.generated.resources.** { *; }
 
+# --- git over SSH -------------------------------------------------------------
+# JGit, the SSH client and BouncyCastle pick algorithms, key formats and agents by class name, so nothing
+# of it looks used. Kept whole: a missing cipher only fails on a user's machine, with their server.
+-keep class org.eclipse.jgit.** { *; }
+-keep class org.apache.sshd.** { *; }
+-keep class org.bouncycastle.jcajce.provider.** { *; }
+-keep class org.bouncycastle.jce.provider.** { *; }
+-keep class org.bouncycastle.pqc.jcajce.provider.** { *; }
+-dontwarn org.apache.sshd.**
+
+# --- classes found through META-INF/services ----------------------------------
+# ProGuard does not read those files, so it removes the implementations.
+-keep class * implements coil3.util.FetcherServiceLoaderTarget { *; }
+-keep class * implements coil3.util.DecoderServiceLoaderTarget { *; }
+-keep class * implements dev.whyoleg.cryptography.CryptographyProviderContainer { *; }
+-keep class * extends org.apache.commons.logging.LogFactory { *; }
+
+# --- reflection and JNI -------------------------------------------------------
+# EnumSet and valueOf reach these by name - the SSH client does not start without them
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+# protobuf (the settings file) reads the fields of its messages by name
+-keepclassmembers class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite {
+    <fields>;
+}
+# called from the native SQLite library
+-keep class androidx.sqlite.driver.bundled.** { *; }
+# the Linux file dialogs talk to the desktop over D-Bus, through proxies of annotated interfaces
+-keep class org.freedesktop.** { *; }
+-keep class * implements org.freedesktop.dbus.interfaces.DBusInterface { *; }
+-keep class * extends org.freedesktop.dbus.Struct { *; }
+
 # --- optional runtime integrations that are not on the desktop classpath ------
 # Ktor references these for TLS providers and GraalVM native-image support; their absence is
 # expected and handled at runtime, so the unresolved references are not errors.
