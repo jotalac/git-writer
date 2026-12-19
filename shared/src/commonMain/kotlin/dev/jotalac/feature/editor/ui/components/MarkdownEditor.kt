@@ -17,6 +17,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -91,6 +94,9 @@ fun MarkdownEditor(
     LaunchedEffect(Unit) {
         if (isDesktopPlatform) surfaceFocusRequester.requestFocusSafely()
     }
+
+    // the note's text and the space under it, in the window - a press there doesn't unfocus the editor
+    var contentBounds by remember { mutableStateOf<Rect?>(null) }
 
     // click outside the editor text field unfocuses the editor
     val focusManager = LocalFocusManager.current
@@ -172,7 +178,8 @@ fun MarkdownEditor(
                 .fillMaxSize()
                 .padding(bottom = if (isToolbarShown) toolbarHeight else 0.dp)
                 .verticalScroll(scrollState)
-                .unfocusEditorOnPress()
+                // only a press next to the note unfocuses it - one in the note just moves the cursor
+                .unfocusEditorOnPress { contentBounds?.contains(it) == true }
                 .padding(top = if (!findState.isOpen) 0.dp else if (findState.isReplaceShown) 100.dp else 50.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -181,6 +188,7 @@ fun MarkdownEditor(
                     .widthIn(max = if (fullWidth) Dp.Unspecified else 800.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 16.dp)
+                    .onGloballyPositioned { contentBounds = it.boundsInWindow() }
             ) {
                 // text when the editor is empty
                 if (editorState.value.text.trim().isEmpty() && !editorState.isFocused) {

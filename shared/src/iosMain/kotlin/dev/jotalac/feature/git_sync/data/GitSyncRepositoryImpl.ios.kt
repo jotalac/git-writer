@@ -19,6 +19,7 @@ import dev.jotalac.feature.git_sync.data.libgit2.hasUnpushedCommits
 import dev.jotalac.feature.git_sync.data.libgit2.mergeFetched
 import dev.jotalac.feature.git_sync.data.libgit2.push
 import dev.jotalac.feature.git_sync.data.libgit2.remoteNames
+import dev.jotalac.feature.git_sync.data.libgit2.remoteUrl
 import dev.jotalac.feature.git_sync.data.libgit2.resetHard
 import dev.jotalac.feature.git_sync.data.libgit2.resolveConflict
 import dev.jotalac.feature.git_sync.data.libgit2.setRemoteUrl
@@ -132,9 +133,13 @@ class LibGit2SyncRepositoryImpl : GitSyncRepository {
         }
     }.onSuccess { _syncStatus.tryEmit(GitSyncStatus.UpToDate) }
 
+    override suspend fun remoteUrl(currentNotebookPath: String): Result<String?> = runGit {
+        GitRepository.open(currentNotebookPath).use { it.remoteUrl(DEFAULT_REMOTE) }
+    }
+
     override suspend fun updateRemoteUrl(currentNotebookPath: String, newRemoteUrl: String): Result<Unit> = runGit {
         GitRepository.open(currentNotebookPath).use { repo ->
-            if (repo.remoteNames().isEmpty()) {
+            if (DEFAULT_REMOTE !in repo.remoteNames()) {
                 repo.addRemote(DEFAULT_REMOTE, newRemoteUrl)
                 repo.setUpstream(DEFAULT_REMOTE)
             } else {
@@ -145,8 +150,8 @@ class LibGit2SyncRepositoryImpl : GitSyncRepository {
 
     override suspend fun removeRemote(currentNotebookPath: String): Result<Unit> = runGit {
         GitRepository.open(currentNotebookPath).use { repo ->
-            val remote = repo.remoteNames().firstOrNull() ?: return@use
-            repo.deleteRemote(remote)
+            // only the app's own remote - a folder opened from elsewhere may have others
+            if (DEFAULT_REMOTE in repo.remoteNames()) repo.deleteRemote(DEFAULT_REMOTE)
         }
     }
 

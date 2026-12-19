@@ -16,6 +16,7 @@ import io.github.vinceglb.filekit.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -321,14 +322,27 @@ class NotebookRepositoryImpl(
                         .enable(existing.directoryPath, remoteUrl, remotePassword.orEmpty(), remoteUsername, encryptionPassword)
                         .getOrThrow()
                         .encoded
+                    // saved right away - the remote is encrypted now, a step failing below must not lose the key
+                    withContext(NonCancellable) {
+                        notebookDao.upsertNotebook(
+                            existing.copy(
+                                remoteUrl = remoteUrl,
+                                remoteUsername = remoteUsername,
+                                remotePassword = remotePassword,
+                                isEncrypted = true,
+                                encryptionKey = encryptionKey,
+                            ).withStoredPath()
+                        )
+                    }
                 }
 
                 else -> {
                     //validate the remote credentials - if changed
                     if (remoteUrl != null && canSync(remoteUrl, remotePassword) && credentialsChanged) {
                         validateUpdateNotebookRemote(remoteUrl, remoteUsername, remotePassword.orEmpty())
+                        encryptedGitSync.undoInterruptedEnable(existing.directoryPath, remoteUrl).getOrThrow()
                         //update the git remote, when valid
-                        gitSyncRepository.updateRemoteUrl(existing.directoryPath, remoteUrl)
+                        gitSyncRepository.updateRemoteUrl(existing.directoryPath, remoteUrl).getOrThrow()
                     }
 
                     // remove the remote if it was deleted
@@ -428,12 +442,13 @@ class NotebookRepositoryImpl(
     // synchronized changes to the workspace - both sidebar and editor tabs change it
     private val workspaceMutex = Mutex()
 
+    // on Windows a notebook's folder may be saved with both separators (C:\Users\me/Documents/...), while the
+    // file tree only has "\" - compared as they are, no note would be in its notebook
+    private fun String.withForwardSlashes(): String = replace('\\', '/').trimEnd('/')
+
     private fun relativePath(rootPath: String, path: String): String? {
-        val root = rootPath.trimEnd('/', '\\')
-        if (!path.startsWith(root)) return null
-        val rest = path.removePrefix(root)
-        if (rest.isNotEmpty() && rest.first() != '/' && rest.first() != '\\') return null
-        return rest.trimStart('/', '\\').replace('\\', '/').takeIf { it.isNotEmpty() }
+        val root = rootPath.withForwardSlashes() + "/"
+        return path.withForwardSlashes().takeIf { it.startsWith(root) }?.removePrefix(root)
     }
 
     // the full path on this device, written the same way as the paths in the file tree
@@ -540,7 +555,7 @@ class NotebookRepositoryImpl(
             suspendRunCatching {
                 val rootPath = notebookRootPath(notebookId) ?: return@suspendRunCatching
                 // the notebook folder itself is always open ("expand all" adds it too)
-                val subfolders = folders.filter { it.trimEnd('/', '\\') != rootPath.trimEnd('/', '\\') }
+                val subfolders = folders.filter { it.withForwardSlashes() != rootPath.withForwardSlashes() }
                 val relativeFolders = subfolders.mapNotNull { relativePath(rootPath, it) }.toSet()
                 // a folder outside the notebook - folders of another notebook, while switching between them
                 if (relativeFolders.size != subfolders.size) return@suspendRunCatching

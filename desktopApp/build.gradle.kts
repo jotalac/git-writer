@@ -1,4 +1,7 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask
+import java.nio.file.FileSystems
+import java.nio.file.Files
 
 plugins {
     alias(libs.plugins.kotlinJvm)
@@ -65,16 +68,21 @@ compose.desktop {
             )
 
             buildTypes.release.proguard {
-                isEnabled.set(false)
-//                version.set("7.10.0")
-//                configurationFiles.from(
-//                    rootProject.file("proguard/shared-rules.pro"),
-//                    project.file("proguard-rules.pro")
-//                )
+                isEnabled.set(true)
+                version.set("7.10.0")
+                // only remove unused code - no optimizing or renaming, those break reflection and save little
+                optimize.set(false)
+                obfuscate.set(false)
+                configurationFiles.from(
+                    rootProject.file("proguard/shared-rules.pro"),
+                    project.file("proguard-rules.pro")
+                )
             }
 
             linux {
                 iconFile.set(project.file("launcher_icons/icon.png"))
+                shortcut = true
+                appCategory = "Office"
             }
 
             windows {
@@ -90,5 +98,26 @@ compose.desktop {
             }
         }
 
+    }
+}
+
+// Cleans up the shrunk jars:
+// - ProGuard rewrites the classes of signed jars (JGit, BouncyCastle) but keeps the signature files, and Java
+//   refuses to load a class that does not match its signature
+// - the Apple Silicon jar of Skiko also contains the Intel library (9 MB), which that build can never load
+tasks.withType<AbstractProguardTask>().configureEach {
+    val jars = destinationDir
+    doLast {
+        jars.get().asFileTree.matching { include("*.jar") }.forEach { jar ->
+            FileSystems.newFileSystem(jar.toPath()).use { zip ->
+                val metaInf = zip.getPath("META-INF")
+                if (Files.isDirectory(metaInf)) {
+                    Files.newDirectoryStream(metaInf, "*.{SF,RSA,DSA,EC}").use { it.forEach(Files::delete) }
+                }
+                if (jar.name.startsWith("skiko-awt-runtime-macos-arm64")) {
+                    Files.newDirectoryStream(zip.getPath("/"), "libskiko-macos-x64.*").use { it.forEach(Files::delete) }
+                }
+            }
+        }
     }
 }

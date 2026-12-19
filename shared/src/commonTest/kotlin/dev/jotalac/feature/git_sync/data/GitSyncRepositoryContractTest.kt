@@ -14,6 +14,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -140,6 +141,37 @@ abstract class GitSyncRepositoryContractTest {
     }
 
     // --- push
+
+    @Test
+    fun `a notebook moved to another empty remote is uploaded there`() = runTest {
+        // what the old remote has says nothing about the new one
+        val laptop = device("laptop")
+        write(laptop, "note.md", "note")
+        sync(laptop).getOrThrow()
+        val newRemote = Path(root, "new-remote.git").toString()
+        createEmptyRemote(newRemote)
+
+        repository.updateRemoteUrl(laptop, newRemote).getOrThrow()
+        sync(laptop).getOrThrow()
+
+        assertEquals("note", readFromRemote("note.md", newRemote))
+    }
+
+    @Test
+    fun `another git remote of the folder is left alone`() = runTest {
+        val laptop = device("laptop")
+        val config = Path(laptop, ".git", "config")
+        SystemFileSystem.sink(config, append = true).buffered().use { it.writeString("\n[remote \"backup\"]\n\turl = /backup.git\n") }
+
+        repository.removeRemote(laptop).getOrThrow()
+        assertNull(repository.remoteUrl(laptop).getOrThrow())
+        repository.updateRemoteUrl(laptop, remote).getOrThrow()
+        write(laptop, "note.md", "note")
+        sync(laptop).getOrThrow()
+
+        assertEquals("note", readFromRemote("note.md", remote))
+        assertTrue("/backup.git" in SystemFileSystem.source(config).buffered().use { it.readString() })
+    }
 
     @Test
     fun `a push the remote rejects fails instead of reporting success`() = runTest {

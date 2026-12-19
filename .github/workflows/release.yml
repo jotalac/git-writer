@@ -159,6 +159,48 @@ jobs:
           tar --owner=0 --group=0 --numeric-owner -czf "dist/GitWriter-${VERSION}-${LABEL}.tar.gz" -C "$app" GitWriter
           ls -lh dist
 
+      # create the appimage linux format - folder is wrapped with the official appimagetool here
+      - name: Pack the Linux AppImage
+        if: startsWith(matrix.os, 'ubuntu')
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          LABEL: ${{ matrix.label }}
+        run: |
+          set -euo pipefail
+          app=desktopApp/build/compose/binaries/main-release/app/GitWriter
+          appdir="$RUNNER_TEMP/GitWriter.AppDir"
+          # x86_64 or aarch64 - the names appimagetool uses
+          arch=$(uname -m)
+
+          mkdir -p "$appdir"
+          cp -a "$app" "$appdir/GitWriter"
+          cp desktopApp/launcher_icons/icon.png "$appdir/gitwriter.png"
+          cp desktopApp/launcher_icons/icon.png "$appdir/.DirIcon"
+          cat > "$appdir/gitwriter.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=GitWriter
+          Comment=Git-backed note-taking app
+          Exec=GitWriter
+          Icon=gitwriter
+          Categories=Office;
+          Terminal=false
+          EOF
+          cat > "$appdir/AppRun" <<'EOF'
+          #!/bin/sh
+          here="$(dirname "$(readlink -f "$0")")"
+          exec "$here/GitWriter/bin/GitWriter" "$@"
+          EOF
+          chmod +x "$appdir/AppRun"
+
+          # the official tool; it is an AppImage itself, and the runner has no FUSE to mount it - so it unpacks itself
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${arch}.AppImage"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1 \
+            "$RUNNER_TEMP/appimagetool" --no-appstream "$appdir" "dist/GitWriter-${VERSION}-${LABEL}.AppImage"
+          ls -lh dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.label }}

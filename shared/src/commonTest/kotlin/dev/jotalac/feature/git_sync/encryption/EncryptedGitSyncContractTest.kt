@@ -4,6 +4,8 @@ import dev.jotalac.feature.git_sync.domain.MailboxRepository
 import dev.jotalac.feature.git_sync.domain.MirrorRepository
 import dev.jotalac.feature.git_sync.domain.GitSyncRepository
 import dev.jotalac.feature.git_sync.domain.GitSyncStatus
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -19,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /*
@@ -209,6 +212,27 @@ abstract class EncryptedGitSyncContractTest {
     }
 
     @Test
+    fun `an encrypted notebook that was on an older branch name gets the notes of other devices`() = runTest {
+        // it was synced on master before, so git still follows the master of its remote
+        val old = Path(root, "old.git").toString().also { createRemote(it) }
+        createRemote(remote)
+        val path = notebook("laptop", "master", "diary.md" to "dear diary")
+        gitSync.updateRemoteUrl(path, old).getOrThrow()
+        gitSync.syncNotes(path, "token", "user").getOrThrow()
+        val laptop = Device(path, encryption.enable(path, remote, "token", "user", PASSWORD).getOrThrow())
+        val phone = openOnPhone()
+        write(phone.path, "from-phone.md", "phone")
+        sync(phone)
+        write(laptop.path, "from-laptop.md", "laptop")
+
+        sync(laptop)
+        sync(phone)
+
+        assertEquals("phone", read(laptop.path, "from-phone.md"))
+        assertEquals("laptop", read(phone.path, "from-laptop.md"))
+    }
+
+    @Test
     fun `an empty notebook can be encrypted and opened`() = runTest {
         encryptedLaptop()
 
@@ -217,7 +241,129 @@ abstract class EncryptedGitSyncContractTest {
         assertEquals(GitSyncStatus.UpToDate, sync(phone))
     }
 
+    // --- encrypting that does not finish - the notebook has to keep syncing with the remote it had
+
+    @Test
+    fun `a notebook keeps syncing with its remote when its first encrypted upload fails`() = runTest {
+        for (branch in listOf("main", "master")) {
+            val (laptop, phone) = syncedDevices(branch)
+
+            assertTrue(enableOffline(laptop).isFailure)
+            write(laptop, "new.md", "written after the failure")
+            plainSync(laptop)
+            plainSync(phone)
+
+            assertEquals("written after the failure", read(phone, "new.md"), "notebook on $branch")
+        }
+    }
+
+    @Test
+    fun `a notebook keeps syncing with its remote when encrypting it is cancelled`() = runTest {
+        val (laptop, phone) = syncedDevices("master")
+        createRemote(remote)
+        val uploading = object : MailboxRepository by mailbox {
+            override suspend fun publish(path: String, message: String, tokenOrPassword: String, username: String?) =
+                awaitCancellation()
+        }
+
+        val enabling = launch {
+            EncryptedGitSync(gitSync, mirror, uploading, kdfIterations = 1_000).enable(laptop, remote, "token", "user", PASSWORD)
+        }
+        while (gitSync.remoteUrl(laptop).getOrThrow()?.endsWith("mirror.git") != true) kotlinx.coroutines.yield()
+        enabling.cancel()
+        enabling.join()
+        write(laptop, "new.md", "new")
+        plainSync(laptop)
+        plainSync(phone)
+
+        assertEquals("new", read(phone, "new.md"))
+    }
+
+    @Test
+    fun `a notebook without a remote has none after its first encrypted upload fails`() = runTest {
+        createRemote(remote)
+        val laptop = notebook("laptop", "main", "diary.md" to "dear diary")
+
+        assertTrue(enableOffline(laptop).isFailure)
+
+        assertNull(gitSync.remoteUrl(laptop).getOrThrow())
+    }
+
+    @Test
+    fun `a notebook left on the mirror is repaired with the notes written since`() = runTest {
+        // what a killed app leaves behind, and versions that did not undo a failed attempt
+        for (branch in listOf("main", "master")) {
+            val (laptop, phone) = syncedDevices(branch)
+            val mirrorPath = Path(laptop, ".git", "gitwriter", "mirror.git").toString()
+            val oldRemote = gitSync.remoteUrl(laptop).getOrThrow()!!
+            mirror.useMainBranch(laptop).getOrThrow()
+            mirror.create(mirrorPath).getOrThrow()
+            gitSync.updateRemoteUrl(laptop, mirrorPath).getOrThrow()
+            write(laptop, "lost.md", "only synced with the mirror")
+            plainSync(laptop)
+
+            encryption.undoInterruptedEnable(laptop, oldRemote).getOrThrow()
+            plainSync(laptop)
+            plainSync(phone)
+
+            assertEquals("only synced with the mirror", read(phone, "lost.md"), "notebook on $branch")
+        }
+    }
+
+    @Test
+    fun `a sync that started before the notebook was encrypted does not undo it`() = runTest {
+        // it would upload the notes unencrypted to the old remote
+        val (laptop, _) = syncedDevices("main")
+        val oldRemote = gitSync.remoteUrl(laptop).getOrThrow()!!
+        createRemote(remote)
+        encryption.enable(laptop, remote, "token", "user", PASSWORD).getOrThrow()
+
+        assertTrue(encryption.undoInterruptedEnable(laptop, oldRemote).isFailure)
+
+        assertTrue(gitSync.remoteUrl(laptop).getOrThrow()!!.endsWith("mirror.git"))
+    }
+
+    @Test
+    fun `encrypting works on the second try`() = runTest {
+        val (laptop, _) = syncedDevices("master")
+        assertTrue(enableOffline(laptop).isFailure)
+        write(laptop, "new.md", "new")
+
+        encryption.enable(laptop, remote, "token", "user", PASSWORD).getOrThrow()
+
+        val phone = Path(root, "encrypted-phone").toString().also { SystemFileSystem.createDirectories(Path(it)) }
+        encryption.open(phone, remote, "token", "user", PASSWORD).getOrThrow()
+        assertEquals("base", read(phone, "base.md"))
+        assertEquals("new", read(phone, "new.md"))
+    }
+
     // --- helpers
+
+    /** A laptop and a phone that sync one notebook on [branch] with an unencrypted remote. */
+    private suspend fun syncedDevices(branch: String): Pair<String, String> {
+        val old = Path(root, "old-$branch.git").toString().also { createRemote(it) }
+        return listOf("laptop-$branch", "phone-$branch").map { name ->
+            notebook(name, branch).also { gitSync.updateRemoteUrl(it, old).getOrThrow() }
+        }.let { (laptop, phone) ->
+            write(laptop, "base.md", "base")
+            plainSync(laptop)
+            plainSync(phone)
+            laptop to phone
+        }
+    }
+
+    private suspend fun plainSync(path: String) =
+        assertEquals(GitSyncStatus.UpToDate, gitSync.syncNotes(path, "token", "user").getOrThrow())
+
+    /** Turns encryption on while the upload of the first bundle fails. */
+    private suspend fun enableOffline(path: String): Result<NotebookKey> {
+        if (!SystemFileSystem.exists(Path(remote))) createRemote(remote)
+        val offline = object : MailboxRepository by mailbox {
+            override suspend fun publish(path: String, message: String, tokenOrPassword: String, username: String?) =
+                Result.failure<Unit>(IllegalStateException("connection lost"))
+        }
+        return EncryptedGitSync(gitSync, mirror, offline, kdfIterations = 1_000).enable(path, remote, "token", "user", PASSWORD)
+    }
 
     private class Device(val path: String, val key: NotebookKey)
 

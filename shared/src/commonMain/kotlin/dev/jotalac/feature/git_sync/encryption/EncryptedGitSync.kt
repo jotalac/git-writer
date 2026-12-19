@@ -7,6 +7,10 @@ import dev.jotalac.feature.git_sync.domain.GitSyncStatus
 import dev.jotalac.feature.git_sync.domain.PushRejectedException
 import dev.jotalac.core.utils.deleteRecursively
 import dev.jotalac.core.utils.suspendRunCatching
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -30,10 +34,16 @@ class EncryptedGitSync(
     private val mailbox: MailboxRepository,
     private val kdfIterations: Int = DEFAULT_KDF_ITERATIONS,
 ) {
+    // held while the notebook is being encrypted
+    private val enabling = Mutex()
+
+    // notebooks encrypted since the app started - a sync that began before that still takes them for plain ones
+    private val encrypted = mutableSetOf<String>()
 
     /**
      * Encrypts the notebook at [notebookPath] from now on, with [password]: its history goes to the empty remote at
-     * [remoteUrl] as the first bundle. Returns the key to keep for the notebook.
+     * [remoteUrl] as the first bundle. Returns the key to keep for the notebook. When it fails, the notebook syncs with
+     * the remote it had before.
      */
     suspend fun enable(
         notebookPath: String,
@@ -41,30 +51,67 @@ class EncryptedGitSync(
         tokenOrPassword: String,
         username: String?,
         password: String,
-    ): Result<NotebookKey> = suspendRunCatching {
-        val paths = NotebookPaths(notebookPath)
-        // a copy left by an earlier attempt still knows the branches of the remote it had then
-        Path(paths.mailbox).deleteRecursively()
-        mailbox.create(paths.mailbox, remoteUrl).getOrThrow()
-        mailbox.update(paths.mailbox, tokenOrPassword, username).getOrThrow()
-        if (!mailbox.isEmpty(paths.mailbox).getOrThrow()) throw RemoteNotEmptyException()
+    ): Result<NotebookKey> = enabling.withLock {
+        suspendRunCatching {
+            val paths = NotebookPaths(notebookPath)
+            // a copy left by an earlier attempt still knows the branches of the remote it had then
+            Path(paths.mailbox).deleteRecursively()
+            mailbox.create(paths.mailbox, remoteUrl).getOrThrow()
+            mailbox.update(paths.mailbox, tokenOrPassword, username).getOrThrow()
+            if (!mailbox.isEmpty(paths.mailbox).getOrThrow()) throw RemoteNotEmptyException()
 
-        val (config, key) = NotebookEncryption.create(password, kdfIterations)
-        writeText(Path(paths.mailbox, ENCRYPTION_CONFIG_FILE), config.toJson())
+            val (config, key) = NotebookEncryption.create(password, kdfIterations)
+            writeText(Path(paths.mailbox, ENCRYPTION_CONFIG_FILE), config.toJson())
 
-        // the mirror starts with the notebook's history - a sync could not tell it is unpublished: the notebook still
-        // has the old remote's branch, which already has all of it
+            val previousRemoteUrl = gitSync.remoteUrl(notebookPath).getOrThrow()
+            try {
+                useMirror(notebookPath, paths)
+                // commits what is not committed yet and publishes everything, with the config, as the first bundle
+                syncThroughMirror(notebookPath, key, tokenOrPassword, username, commitMessage = "encrypt notebook")
+            } catch (e: Throwable) {
+                // also when cancelled. Not undone, the next sync would go to the mirror and report success
+                withContext(NonCancellable) {
+                    suspendRunCatching { useRemote(notebookPath, previousRemoteUrl) }.onFailure(e::addSuppressed)
+                }
+                throw e
+            }
+            encrypted += notebookPath
+            key
+        }
+    }
+
+    private suspend fun useMirror(notebookPath: String, paths: NotebookPaths) {
+        // first, so undoInterruptedEnable recognizes the notebook wherever the app gets killed after this
+        gitSync.updateRemoteUrl(notebookPath, paths.mirror).getOrThrow()
+        // the mirror starts with the notebook's history, on the branch name bundles carry
         mirror.useMainBranch(notebookPath).getOrThrow()
         mirror.create(paths.mirror).getOrThrow()
         mirror.head(notebookPath).getOrThrow()?.let {
             mirror.importBundle(paths.mirror, mirror.createBundle(notebookPath, since = null).getOrThrow()).getOrThrow()
         }
-        gitSync.updateRemoteUrl(notebookPath, paths.mirror).getOrThrow()
         paths.writeState(PublishState())
+    }
 
-        // commits what is not committed yet and publishes everything, with the config, as the first bundle
-        sync(notebookPath, key, tokenOrPassword, username, commitMessage = "encrypt notebook").getOrThrow()
-        key
+    /**
+     * Repairs a notebook that is not encrypted but still syncs with the mirror, because encrypting it was interrupted
+     * (the app was killed): it syncs with [remoteUrl] again.
+     */
+    suspend fun undoInterruptedEnable(notebookPath: String, remoteUrl: String): Result<Unit> = suspendRunCatching {
+        if (!isMirror(gitSync.remoteUrl(notebookPath).getOrThrow())) return@suspendRunCatching
+        check(enabling.tryLock()) { "The notebook is being encrypted - sync again when it is done" }
+        try {
+            check(notebookPath !in encrypted) { "The notebook was just encrypted - sync again" }
+            useRemote(notebookPath, remoteUrl)
+        } finally {
+            enabling.unlock()
+        }
+    }
+
+    // the remote last - as long as it is the mirror, undoInterruptedEnable knows there is something left to undo
+    private suspend fun useRemote(notebookPath: String, remoteUrl: String?) {
+        mirror.restoreBranch(notebookPath).getOrThrow()
+        if (remoteUrl == null) gitSync.removeRemote(notebookPath).getOrThrow()
+        else gitSync.updateRemoteUrl(notebookPath, remoteUrl).getOrThrow()
     }
 
     /**
@@ -90,7 +137,7 @@ class EncryptedGitSync(
         gitSync.updateRemoteUrl(notebookPath, paths.mirror).getOrThrow()
         paths.writeState(PublishState())
 
-        when (val status = sync(notebookPath, key, tokenOrPassword, username).getOrThrow()) {
+        when (val status = syncThroughMirror(notebookPath, key, tokenOrPassword, username)) {
             is GitSyncStatus.Conflict -> error("A new notebook cannot have conflicts: $status")
             else -> key
         }
@@ -105,8 +152,19 @@ class EncryptedGitSync(
         key: NotebookKey,
         tokenOrPassword: String,
         username: String?,
-        commitMessage: String = "sync notes",
     ): Result<GitSyncStatus> = suspendRunCatching {
+        // a notebook that was on master before it was encrypted would keep looking for master in the mirror
+        mirror.followMainBranch(notebookPath).getOrThrow()
+        syncThroughMirror(notebookPath, key, tokenOrPassword, username)
+    }
+
+    private suspend fun syncThroughMirror(
+        notebookPath: String,
+        key: NotebookKey,
+        tokenOrPassword: String,
+        username: String?,
+        commitMessage: String = "sync notes",
+    ): GitSyncStatus {
         val paths = NotebookPaths(notebookPath)
         // the mirror moves with the notebook (a renamed notebook, an iOS app container that changed with an update)
         gitSync.updateRemoteUrl(notebookPath, paths.mirror).getOrThrow()
@@ -116,9 +174,9 @@ class EncryptedGitSync(
 
             val status = gitSync.syncNotes(notebookPath, tokenOrPassword, username, commitMessage).getOrThrow()
             // resolved later - the sync after that publishes the result
-            if (status is GitSyncStatus.Conflict) return@suspendRunCatching status
+            if (status is GitSyncStatus.Conflict) return status
 
-            if (publish(paths, key, tokenOrPassword, username) != Publishing.Rejected) return@suspendRunCatching status
+            if (publish(paths, key, tokenOrPassword, username) != Publishing.Rejected) return status
         }
         error("Other devices kept publishing at the same time - sync again")
     }
@@ -204,6 +262,10 @@ internal fun bundleFileName(number: Int) = "$BUNDLES_DIRECTORY/${number.toString
 private data class PublishState(val importedBundles: Int = 0, val publishedHead: String? = null)
 
 private val StateJson = Json { ignoreUnknownKeys = true }
+
+// by its end, because the notebook may have been moved since
+private fun isMirror(remoteUrl: String?): Boolean =
+    remoteUrl?.replace('\\', '/')?.endsWith("/.git/gitwriter/mirror.git") == true
 
 /** Where an encrypted notebook keeps its mirror, mailbox copy and state - inside its `.git`. */
 private class NotebookPaths(notebookPath: String) {

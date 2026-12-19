@@ -11,6 +11,8 @@ import git2.git_libgit2_init
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.withContext
 
+private const val MAIN_UPSTREAM = "branch.main.merge"
+
 /** iOS [MirrorRepository] on libgit2 - does what JGitMirrorRepositoryImpl does. */
 @OptIn(ExperimentalForeignApi::class)
 class LibGit2MirrorRepositoryImpl : MirrorRepository {
@@ -37,6 +39,21 @@ class LibGit2MirrorRepositoryImpl : MirrorRepository {
 
     override suspend fun useMainBranch(path: String): Result<Unit> = runGit {
         GitRepository.open(path).use { it.renameCurrentBranch("main") }
+    }
+
+    override suspend fun followMainBranch(path: String): Result<Unit> = runGit {
+        GitRepository.open(path).use { repo ->
+            repo.renameCurrentBranch("main")
+            if (repo.getConfig(MAIN_UPSTREAM) !in listOf(null, BUNDLE_MAIN_REF)) repo.setConfig(MAIN_UPSTREAM, BUNDLE_MAIN_REF)
+        }
+    }
+
+    override suspend fun restoreBranch(path: String): Result<Unit> = runGit {
+        GitRepository.open(path).use { repo ->
+            // the upstream moved along with the rename, so it still has the old name
+            val previous = repo.getConfig("branch.${repo.currentBranch}.merge")?.removePrefix("refs/heads/")
+            if (previous != null) repo.renameCurrentBranch(previous)
+        }
     }
 
     private suspend fun <T> runGit(block: () -> T): Result<T> = withContext(EncryptedSyncDispatcher) {

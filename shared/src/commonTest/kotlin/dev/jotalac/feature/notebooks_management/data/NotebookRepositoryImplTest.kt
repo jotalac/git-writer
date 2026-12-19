@@ -47,6 +47,7 @@ class NotebookRepositoryImplTest {
     private val activeNotebookManager = ActiveNotebookManager(InMemoryDataStore())
     private val workspaceDao = FakeWorkspaceDao()
     private val gitSync = FakeGitSyncRepository()
+    private val mailbox = FakeMailboxRepository()
 
     /** What the platform reports as the default notebooks folder - on iOS it contains the app container. */
     private var defaultNotebookDirectory = "/notebooks"
@@ -59,7 +60,7 @@ class NotebookRepositoryImplTest {
         notebookPathProvider = object : NotebookPathProvider {
             override fun getDefaultNotebookDirectory() = defaultNotebookDirectory
         },
-        encryptedGitSync = EncryptedGitSync(gitSync, FakeMirrorRepository(), FakeMailboxRepository()),
+        encryptedGitSync = EncryptedGitSync(gitSync, FakeMirrorRepository(), mailbox, kdfIterations = 1_000),
     )
 
     private lateinit var testDir: Path
@@ -435,6 +436,43 @@ class NotebookRepositoryImplTest {
     }
 
     @Test
+    fun `the key is kept when a step after encrypting the notebook fails`() = runTest {
+        // the remote is encrypted by then - without the key the notebook could not sync with it
+        val notebook = createNotebook("Diary")
+        mailbox.isEmpty = true
+        gitSync.syncResult = Result.success(GitSyncStatus.UpToDate)
+        // the folder cannot be renamed when it is gone
+        gitSync.onSync = { Path(notebook.directoryPath).deleteRecursively() }
+
+        val result = repository.updateNotebook(
+            notebook.id, "Renamed", "https://example.com/diary.git", "me", "token", encryptionPassword = "correct horse",
+        )
+
+        assertTrue(result.isFailure)
+        val saved = dao.getNotebookById(notebook.id)!!
+        assertTrue(saved.isEncrypted)
+        assertNotNull(saved.encryptionKey)
+        assertEquals("https://example.com/diary.git", saved.remoteUrl)
+    }
+
+    @Test
+    fun `a notebook is not marked as encrypted when encrypting it fails`() = runTest {
+        val notebook = createNotebook("Diary")
+        gitSync.initialRemoteUrl = "https://example.com/plain.git"
+        mailbox.isEmpty = true
+        mailbox.publishResult = Result.failure(IllegalStateException("connection lost"))
+        gitSync.syncResult = Result.success(GitSyncStatus.UpToDate)
+
+        val result = repository.updateNotebook(
+            notebook.id, "Diary", "https://example.com/diary.git", "me", "token", encryptionPassword = "correct horse",
+        )
+
+        assertTrue(result.isFailure)
+        assertFalse(dao.getNotebookById(notebook.id)!!.isEncrypted)
+        assertEquals("https://example.com/plain.git", gitSync.updatedRemoteUrls.last().second)
+    }
+
+    @Test
     fun `an encrypted remote is not added without its password`() = runTest {
         encryptedRemote()
 
@@ -602,6 +640,32 @@ class NotebookRepositoryImplTest {
 
         repository.syncActiveNotePathOnDeleted(pathOf("nb/notes2")).getOrThrow()
         assertNull(repository.activeNotePath.first())
+    }
+
+    // --- Windows: the notebook folder is saved as C:\Users\me/Documents/..., the file tree only has "\"
+
+    @Test
+    fun `notes tabs and folders of a notebook saved with mixed separators are found in it`() = runTest {
+        val notebook = createNotebook("Diary")
+        dao.upsertNotebook(dao.rows.value.single().copy(directoryPath = "C:\\Users\\me/Documents/notebooks/Diary"))
+        activeNotebookManager.setActiveNotebook(notebook.id)
+        val folder = "C:\\Users\\me\\Documents\\notebooks\\Diary"
+
+        repository.activateNote("$folder\\ideas\\note.md").getOrThrow()
+        repository.saveTabs(notebook.id, listOf("$folder\\ideas\\note.md", null), activeTabIndex = 0).getOrThrow()
+        repository.saveExpandedFolders(notebook.id, setOf(folder, "$folder\\ideas")).getOrThrow()
+
+        val workspace = workspaceDao.getWorkspace(notebook.id)!!
+        assertEquals("ideas/note.md", workspace.activeNotePath)
+        assertEquals(listOf("ideas/note.md", null), workspace.openTabs)
+        assertEquals(setOf("ideas"), workspace.expandedFolders)
+    }
+
+    @Test
+    fun `a note of a folder whose name only starts the same is not in the notebook`() = runTest {
+        repository.activateNotebook(createNotebook("Work").id).getOrThrow()
+
+        assertTrue(repository.activateNote(file("Work 2/note.md")).isFailure)
     }
 
     // --- iOS: the app folder changes with every install

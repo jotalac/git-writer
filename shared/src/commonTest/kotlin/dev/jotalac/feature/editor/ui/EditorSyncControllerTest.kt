@@ -127,6 +127,30 @@ class EditorSyncControllerTest {
     }
 
     @Test
+    fun `a notebook left on the mirror by an unfinished encryption goes back to its remote before it syncs`() = runTest {
+        // synced as it is, the notes would only reach a folder on this device
+        activateNotebook()
+        gitSync.initialRemoteUrl = "/notebook/.git/gitwriter/mirror.git"
+        gitSync.syncResult = Result.success(GitSyncStatus.UpToDate)
+
+        controller.sync()
+
+        assertEquals(listOf("/notebook" to "https://example.com/notes.git"), gitSync.updatedRemoteUrls)
+        assertEquals(listOf("/notebook"), gitSync.syncedPaths)
+    }
+
+    @Test
+    fun `the remote of a notebook that is fine is left alone`() = runTest {
+        activateNotebook()
+        gitSync.initialRemoteUrl = "git@example.com:notes.git"
+        gitSync.syncResult = Result.success(GitSyncStatus.UpToDate)
+
+        controller.sync()
+
+        assertTrue(gitSync.updatedRemoteUrls.isEmpty())
+    }
+
+    @Test
     fun `an encrypted notebook without its key on this device is not synced`() = runTest {
         notebooks.activeNotebook.value = Notebook(
             1, "notebook", "/notebook", "https://example.com/notes.git", "user", "token", isEncrypted = true,

@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.*
 import org.eclipse.jgit.lib.BranchTrackingStatus
@@ -18,6 +20,20 @@ import org.eclipse.jgit.transport.CredentialsProvider
 import java.io.File
 
 class JGitSyncRepositoryImpl : GitSyncRepository {
+
+    // one git operation at a time: app-wide
+    private val indexMutex = Mutex()
+
+    private suspend fun <T> withIndexLock(block: suspend () -> T): T =
+        indexMutex.withLock { withContext(Dispatchers.IO) { block() } }
+
+    // remove old lock files
+    private fun removeStaleIndexLock(git: Git) {
+        val lock = File(git.repository.directory, "index.lock")
+        if (lock.exists() && System.currentTimeMillis() - lock.lastModified() > STALE_INDEX_LOCK_MILLIS) {
+            lock.delete()
+        }
+    }
 
     private fun getCredentials(username: String?, tokenOrPassword: String): CredentialsProvider =
         GitCredentials(username, tokenOrPassword)
@@ -75,6 +91,7 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
     }
 
     private fun stageAndCommitAll(git: Git, commitMessage: String) {
+        removeStaleIndexLock(git)
         val status = git.status().call()
         val hasLocalChanges = status.hasUncommittedChanges() || status.untracked.isNotEmpty()
 
@@ -100,7 +117,7 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
         tokenOrPassword: String,
         username: String?,
         commitMessage: String
-    ): Result<GitSyncStatus> = withContext(Dispatchers.IO) {
+    ): Result<GitSyncStatus> = withIndexLock {
         _syncStatus.tryEmit(GitSyncStatus.Syncing)
         suspendRunCatching {
 
@@ -189,11 +206,12 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
         currentNotebookPath: String,
         conflictedFilePath: String,
         keepLocalChanges: Boolean
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withIndexLock {
         suspendRunCatching {
             val localRepoDir = getLocalRepoDir(currentNotebookPath)
 
             Git.open(localRepoDir).use { git ->
+                removeStaleIndexLock(git)
                 // keep OURS or THEIRS version
                 val stage = if (keepLocalChanges) CheckoutCommand.Stage.OURS else CheckoutCommand.Stage.THEIRS
 
@@ -220,7 +238,7 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
     }
 
     override suspend fun resolveAllConflicts(currentNotebookPath: String, keepLocalChanges: Boolean): Result<Unit> =
-        withContext(Dispatchers.IO) {
+        withIndexLock {
             suspendRunCatching {
                 val localRepoDir = getLocalRepoDir(currentNotebookPath)
 
@@ -264,17 +282,36 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
         }
     }
 
+    override suspend fun remoteUrl(currentNotebookPath: String): Result<String?> = withContext(Dispatchers.IO) {
+        suspendRunCatching {
+            Git.open(getLocalRepoDir(currentNotebookPath)).use { it.remoteUrl() }
+        }
+    }
+
+    private fun Git.remoteUrl(): String? = repository.config.getString("remote", defaultRemoteName, "url")
+
+    // the branches seen on the remote at the last fetch - another remote does not have them, and notes it lacks
+    // would count as already uploaded
+    private fun forgetRemoteBranches(git: Git) {
+        git.repository.refDatabase.getRefsByPrefix("refs/remotes/$defaultRemoteName/").forEach { ref ->
+            val update = git.repository.updateRef(ref.name, true)
+            update.isForceUpdate = true
+            update.delete()
+        }
+    }
+
     override suspend fun updateRemoteUrl(currentNotebookPath: String, newRemoteUrl: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             suspendRunCatching {
                 val localRepoDir = getLocalRepoDir(currentNotebookPath)
 
                 Git.open(localRepoDir).use { git ->
-                    val allRemotes = git.remoteList().call()
+                    val currentUrl = git.remoteUrl()
                     val parsedUri = URIish(newRemoteUrl)
+                    if (currentUrl?.let(::URIish) != parsedUri) forgetRemoteBranches(git)
 
                     // if there is no remote, add it - else update the remote url
-                    if (allRemotes.isEmpty()) {
+                    if (currentUrl == null) {
                         git.remoteAdd().setName(defaultRemoteName).setUri(parsedUri).call()
                         setupBranchUpstream(git)
                     } else {
@@ -291,13 +328,12 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
             val localRepoDir = getLocalRepoDir(currentNotebookPath)
 
             Git.open(localRepoDir).use { git ->
-                val allRemotes = git.remoteList().call()
+                // only the app's own remote - a folder opened from elsewhere may have others
+                if (git.remoteUrl() == null) return@use
 
-                if (allRemotes.isEmpty()) return@use
-
-                val remoteName = allRemotes.first().name
-                git.remoteRemove().setRemoteName(remoteName).call()
+                git.remoteRemove().setRemoteName(defaultRemoteName).call()
                 removeBranchUpstream(git)
+                forgetRemoteBranches(git)
             }
         }
     }
@@ -330,7 +366,7 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
         }
     }
 
-    override suspend fun abortMerge(currentNotebookPath: String): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun abortMerge(currentNotebookPath: String): Result<Unit> = withIndexLock {
         suspendRunCatching {
             val localRepoDir = getLocalRepoDir(currentNotebookPath)
 
@@ -352,3 +388,6 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
     override val gitSyncStatus: Flow<GitSyncStatus> = _syncStatus.asSharedFlow()
 
 }
+
+// older than this, an index lock is a leftover of a killed git operation, not one still running
+private const val STALE_INDEX_LOCK_MILLIS = 60_000L

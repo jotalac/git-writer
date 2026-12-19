@@ -24,4 +24,10 @@ interface MirrorRepository {
 
     /** Renames the current branch of the repository at [path] to `main` - bundles carry `main`. */
     suspend fun useMainBranch(path: String): Result<Unit>
+
+    /** [useMainBranch], which from now on also follows the `main` of its remote, whatever it followed before. */
+    suspend fun followMainBranch(path: String): Result<Unit>
+
+    /** Undoes [useMainBranch]: the current branch gets back the name of the remote branch it still follows. */
+    suspend fun restoreBranch(path: String): Result<Unit>
 }
