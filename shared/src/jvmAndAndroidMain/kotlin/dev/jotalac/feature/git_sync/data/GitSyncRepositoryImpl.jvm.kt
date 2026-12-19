@@ -282,17 +282,36 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
         }
     }
 
+    override suspend fun remoteUrl(currentNotebookPath: String): Result<String?> = withContext(Dispatchers.IO) {
+        suspendRunCatching {
+            Git.open(getLocalRepoDir(currentNotebookPath)).use { it.remoteUrl() }
+        }
+    }
+
+    private fun Git.remoteUrl(): String? = repository.config.getString("remote", defaultRemoteName, "url")
+
+    // the branches seen on the remote at the last fetch - another remote does not have them, and notes it lacks
+    // would count as already uploaded
+    private fun forgetRemoteBranches(git: Git) {
+        git.repository.refDatabase.getRefsByPrefix("refs/remotes/$defaultRemoteName/").forEach { ref ->
+            val update = git.repository.updateRef(ref.name, true)
+            update.isForceUpdate = true
+            update.delete()
+        }
+    }
+
     override suspend fun updateRemoteUrl(currentNotebookPath: String, newRemoteUrl: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             suspendRunCatching {
                 val localRepoDir = getLocalRepoDir(currentNotebookPath)
 
                 Git.open(localRepoDir).use { git ->
-                    val allRemotes = git.remoteList().call()
+                    val currentUrl = git.remoteUrl()
                     val parsedUri = URIish(newRemoteUrl)
+                    if (currentUrl?.let(::URIish) != parsedUri) forgetRemoteBranches(git)
 
                     // if there is no remote, add it - else update the remote url
-                    if (allRemotes.isEmpty()) {
+                    if (currentUrl == null) {
                         git.remoteAdd().setName(defaultRemoteName).setUri(parsedUri).call()
                         setupBranchUpstream(git)
                     } else {
@@ -309,13 +328,12 @@ class JGitSyncRepositoryImpl : GitSyncRepository {
             val localRepoDir = getLocalRepoDir(currentNotebookPath)
 
             Git.open(localRepoDir).use { git ->
-                val allRemotes = git.remoteList().call()
+                // only the app's own remote - a folder opened from elsewhere may have others
+                if (git.remoteUrl() == null) return@use
 
-                if (allRemotes.isEmpty()) return@use
-
-                val remoteName = allRemotes.first().name
-                git.remoteRemove().setRemoteName(remoteName).call()
+                git.remoteRemove().setRemoteName(defaultRemoteName).call()
                 removeBranchUpstream(git)
+                forgetRemoteBranches(git)
             }
         }
     }

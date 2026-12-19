@@ -12,7 +12,10 @@ import git2.GIT_REPOSITORY_INIT_MKPATH
 import git2.GIT_REPOSITORY_INIT_OPTIONS_VERSION
 import git2.git_commit_free
 import git2.git_commit_lookup
+import git2.git_buf
+import git2.git_buf_dispose
 import git2.git_config_free
+import git2.git_config_get_string_buf
 import git2.git_config_set_string
 import git2.git_index_free
 import git2.git_oid
@@ -37,6 +40,7 @@ import kotlinx.cinterop.MemScope
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.cstr
+import kotlinx.cinterop.interpretCPointer
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
@@ -73,6 +77,22 @@ internal class GitRepository internal constructor(val handle: CPointer<git_repos
     fun setConfig(key: String, value: String): Unit = memScoped {
         val config = create(::git_config_free) { git_repository_config(it, handle) }
         checkGit(git_config_set_string(config, key, value))
+    }
+
+    /** The value of [key], null when it is not set. */
+    fun getConfig(key: String): String? = memScoped {
+        val config = create(::git_config_free) { git_repository_config(it, handle) }
+        val value = alloc<git_buf>().apply { ptr = null; reserved = 0u; size = 0u }
+        // the struct's address - `value.ptr` is git_buf's own field, the text
+        val address = interpretCPointer<git_buf>(value.rawPtr)
+        val result = git_config_get_string_buf(address, config, key)
+        if (result == GIT_ENOTFOUND) return null
+        checkGit(result)
+        try {
+            value.ptr?.toKString()
+        } finally {
+            git_buf_dispose(address)
+        }
     }
 
     // --- lookups, freed when the memory scope ends

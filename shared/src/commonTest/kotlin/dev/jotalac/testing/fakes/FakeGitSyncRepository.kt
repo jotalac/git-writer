@@ -21,11 +21,16 @@ class FakeGitSyncRepository : GitSyncRepository {
     /** what a clone puts into its destination - e.g. the files of an encrypted notebook's remote */
     var onClone: (destination: String) -> Unit = {}
 
+    /** what else happens during a sync */
+    var onSync: () -> Unit = {}
+
     val initializedPaths = mutableListOf<String>()
     val clonedDestinations = mutableListOf<String>()
     val syncedPaths = mutableListOf<String>()
     val pushedPaths = mutableListOf<String>()
     val updatedRemoteUrls = mutableListOf<Pair<String, String>>()
+    /** the git remote of a notebook before any update, null for none */
+    var initialRemoteUrl: String? = null
     val abortedMerges = mutableListOf<String>()
     val removedRemotes = mutableListOf<String>()
     /** remote url of every updateSyncStatus call */
@@ -65,6 +70,7 @@ class FakeGitSyncRepository : GitSyncRepository {
         commitMessage: String,
     ): Result<GitSyncStatus> {
         syncedPaths += currentNotebookPath
+        onSync()
         return syncResult
     }
 
@@ -93,6 +99,9 @@ class FakeGitSyncRepository : GitSyncRepository {
         pushedPaths += currentNotebookPath
         return pushResult
     }
+
+    override suspend fun remoteUrl(currentNotebookPath: String): Result<String?> =
+        Result.success(updatedRemoteUrls.lastOrNull { it.first == currentNotebookPath }?.second ?: initialRemoteUrl)
 
     override suspend fun updateRemoteUrl(
         currentNotebookPath: String,

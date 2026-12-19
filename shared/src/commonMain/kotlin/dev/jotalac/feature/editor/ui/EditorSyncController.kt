@@ -166,7 +166,12 @@ class EditorSyncController(
 
     // an encrypted notebook's remote only takes encrypted bundles - see EncryptedGitSync
     private suspend fun syncNotebook(notebook: Notebook, token: String): Result<GitSyncStatus> {
-        if (!notebook.isEncrypted) return gitSyncRepository.syncNotes(notebook.directoryPath, token, notebook.remoteUsername)
+        if (!notebook.isEncrypted) {
+            notebook.remoteUrl?.let { remoteUrl ->
+                encryptedGitSync.undoInterruptedEnable(notebook.directoryPath, remoteUrl).onFailure { return Result.failure(it) }
+            }
+            return gitSyncRepository.syncNotes(notebook.directoryPath, token, notebook.remoteUsername)
+        }
 
         val key = notebook.encryptionKey
             ?: return Result.failure(IllegalStateException("This device has no key for the encrypted notebook"))

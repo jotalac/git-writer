@@ -6,12 +6,14 @@ import dev.jotalac.feature.git_sync.domain.MailboxRepository
 class FakeMailboxRepository : MailboxRepository {
 
     var updateResult: Result<Unit> = Result.success(Unit)
+    var publishResult: Result<Unit> = Result.success(Unit)
+    var isEmpty = false
 
     /** path of every mailbox copy that was brought up to date */
     val updatedPaths = mutableListOf<String>()
 
     override suspend fun create(path: String, remoteUrl: String) = Result.success(Unit)
-    override suspend fun isEmpty(path: String) = Result.success(false)
+    override suspend fun isEmpty(path: String) = Result.success(isEmpty)
 
     override suspend fun update(path: String, tokenOrPassword: String, username: String?): Result<Unit> {
         updatedPaths += path
@@ -19,5 +21,5 @@ class FakeMailboxRepository : MailboxRepository {
     }
 
     override suspend fun publish(path: String, message: String, tokenOrPassword: String, username: String?) =
-        Result.success(Unit)
+        publishResult
 }

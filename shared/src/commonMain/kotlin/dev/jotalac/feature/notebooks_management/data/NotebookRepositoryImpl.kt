@@ -16,6 +16,7 @@ import io.github.vinceglb.filekit.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -321,14 +322,27 @@ class NotebookRepositoryImpl(
                         .enable(existing.directoryPath, remoteUrl, remotePassword.orEmpty(), remoteUsername, encryptionPassword)
                         .getOrThrow()
                         .encoded
+                    // saved right away - the remote is encrypted now, a step failing below must not lose the key
+                    withContext(NonCancellable) {
+                        notebookDao.upsertNotebook(
+                            existing.copy(
+                                remoteUrl = remoteUrl,
+                                remoteUsername = remoteUsername,
+                                remotePassword = remotePassword,
+                                isEncrypted = true,
+                                encryptionKey = encryptionKey,
+                            ).withStoredPath()
+                        )
+                    }
                 }
 
                 else -> {
                     //validate the remote credentials - if changed
                     if (remoteUrl != null && canSync(remoteUrl, remotePassword) && credentialsChanged) {
                         validateUpdateNotebookRemote(remoteUrl, remoteUsername, remotePassword.orEmpty())
+                        encryptedGitSync.undoInterruptedEnable(existing.directoryPath, remoteUrl).getOrThrow()
                         //update the git remote, when valid
-                        gitSyncRepository.updateRemoteUrl(existing.directoryPath, remoteUrl)
+                        gitSyncRepository.updateRemoteUrl(existing.directoryPath, remoteUrl).getOrThrow()
                     }
 
                     // remove the remote if it was deleted

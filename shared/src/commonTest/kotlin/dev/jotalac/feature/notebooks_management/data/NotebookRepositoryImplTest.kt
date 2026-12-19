@@ -47,6 +47,7 @@ class NotebookRepositoryImplTest {
     private val activeNotebookManager = ActiveNotebookManager(InMemoryDataStore())
     private val workspaceDao = FakeWorkspaceDao()
     private val gitSync = FakeGitSyncRepository()
+    private val mailbox = FakeMailboxRepository()
 
     /** What the platform reports as the default notebooks folder - on iOS it contains the app container. */
     private var defaultNotebookDirectory = "/notebooks"
@@ -59,7 +60,7 @@ class NotebookRepositoryImplTest {
         notebookPathProvider = object : NotebookPathProvider {
             override fun getDefaultNotebookDirectory() = defaultNotebookDirectory
         },
-        encryptedGitSync = EncryptedGitSync(gitSync, FakeMirrorRepository(), FakeMailboxRepository()),
+        encryptedGitSync = EncryptedGitSync(gitSync, FakeMirrorRepository(), mailbox, kdfIterations = 1_000),
     )
 
     private lateinit var testDir: Path
@@ -432,6 +433,43 @@ class NotebookRepositoryImplTest {
 
         assertTrue(gitSync.removedRemotes.isEmpty())
         assertEquals("https://example.com/diary.git", dao.getNotebookById(notebook.id)?.remoteUrl)
+    }
+
+    @Test
+    fun `the key is kept when a step after encrypting the notebook fails`() = runTest {
+        // the remote is encrypted by then - without the key the notebook could not sync with it
+        val notebook = createNotebook("Diary")
+        mailbox.isEmpty = true
+        gitSync.syncResult = Result.success(GitSyncStatus.UpToDate)
+        // the folder cannot be renamed when it is gone
+        gitSync.onSync = { Path(notebook.directoryPath).deleteRecursively() }
+
+        val result = repository.updateNotebook(
+            notebook.id, "Renamed", "https://example.com/diary.git", "me", "token", encryptionPassword = "correct horse",
+        )
+
+        assertTrue(result.isFailure)
+        val saved = dao.getNotebookById(notebook.id)!!
+        assertTrue(saved.isEncrypted)
+        assertNotNull(saved.encryptionKey)
+        assertEquals("https://example.com/diary.git", saved.remoteUrl)
+    }
+
+    @Test
+    fun `a notebook is not marked as encrypted when encrypting it fails`() = runTest {
+        val notebook = createNotebook("Diary")
+        gitSync.initialRemoteUrl = "https://example.com/plain.git"
+        mailbox.isEmpty = true
+        mailbox.publishResult = Result.failure(IllegalStateException("connection lost"))
+        gitSync.syncResult = Result.success(GitSyncStatus.UpToDate)
+
+        val result = repository.updateNotebook(
+            notebook.id, "Diary", "https://example.com/diary.git", "me", "token", encryptionPassword = "correct horse",
+        )
+
+        assertTrue(result.isFailure)
+        assertFalse(dao.getNotebookById(notebook.id)!!.isEncrypted)
+        assertEquals("https://example.com/plain.git", gitSync.updatedRemoteUrls.last().second)
     }
 
     @Test

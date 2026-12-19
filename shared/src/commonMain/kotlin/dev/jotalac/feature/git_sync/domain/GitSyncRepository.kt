@@ -37,6 +37,9 @@ interface GitSyncRepository {
         username: String? = null
     ): Result<Unit>
 
+
+    suspend fun remoteUrl(currentNotebookPath: String): Result<String?>
+
     suspend fun updateRemoteUrl(
         currentNotebookPath: String,
         newRemoteUrl: String,

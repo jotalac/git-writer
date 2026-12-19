@@ -8,6 +8,7 @@ import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.NullProgressMonitor
 import org.eclipse.jgit.lib.ObjectId
+import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.transport.BundleWriter
 import org.eclipse.jgit.transport.RefSpec
@@ -56,17 +57,37 @@ class JGitMirrorRepositoryImpl : MirrorRepository {
     }
 
     override suspend fun useMainBranch(path: String): Result<Unit> = runGit {
+        Git.open(File(path)).use { it.renameBranchToMain() }
+    }
+
+    override suspend fun followMainBranch(path: String): Result<Unit> = runGit {
         Git.open(File(path)).use { git ->
-            val repository = git.repository
-            val current = repository.branch
-            when {
-                current == MAIN_BRANCH -> Unit
-                // no commit yet - only HEAD names the branch
-                repository.resolve(Constants.HEAD) == null -> repository.updateRef(Constants.HEAD).link(BUNDLE_MAIN_REF)
-                else -> git.branchRename().setOldName(current).setNewName(MAIN_BRANCH).call()
-            }
+            git.renameBranchToMain()
+            if (git.repository.upstreamOf(MAIN_BRANCH) in listOf(null, BUNDLE_MAIN_REF)) return@use
+            git.repository.config.apply { setString("branch", MAIN_BRANCH, "merge", BUNDLE_MAIN_REF) }.save()
         }
     }
+
+    override suspend fun restoreBranch(path: String): Result<Unit> = runGit {
+        Git.open(File(path)).use { git ->
+            val current = git.repository.branch
+            // the upstream moved along with the rename, so it still has the old name
+            val previous = git.repository.upstreamOf(current)?.let(Repository::shortenRefName) ?: return@use
+            if (previous != current) git.branchRename().setOldName(current).setNewName(previous).call()
+        }
+    }
+
+    private fun Git.renameBranchToMain() {
+        val current = repository.branch
+        when {
+            current == MAIN_BRANCH -> Unit
+            // no commit yet - only HEAD names the branch
+            repository.resolve(Constants.HEAD) == null -> repository.updateRef(Constants.HEAD).link(BUNDLE_MAIN_REF)
+            else -> branchRename().setOldName(current).setNewName(MAIN_BRANCH).call()
+        }
+    }
+
+    private fun Repository.upstreamOf(branch: String): String? = config.getString("branch", branch, "merge")
 
     private suspend fun <T> runGit(block: () -> T): Result<T> = withContext(Dispatchers.IO) {
         suspendRunCatching(block)
