@@ -604,6 +604,32 @@ class NotebookRepositoryImplTest {
         assertNull(repository.activeNotePath.first())
     }
 
+    // --- Windows: the notebook folder is saved as C:\Users\me/Documents/..., the file tree only has "\"
+
+    @Test
+    fun `notes tabs and folders of a notebook saved with mixed separators are found in it`() = runTest {
+        val notebook = createNotebook("Diary")
+        dao.upsertNotebook(dao.rows.value.single().copy(directoryPath = "C:\\Users\\me/Documents/notebooks/Diary"))
+        activeNotebookManager.setActiveNotebook(notebook.id)
+        val folder = "C:\\Users\\me\\Documents\\notebooks\\Diary"
+
+        repository.activateNote("$folder\\ideas\\note.md").getOrThrow()
+        repository.saveTabs(notebook.id, listOf("$folder\\ideas\\note.md", null), activeTabIndex = 0).getOrThrow()
+        repository.saveExpandedFolders(notebook.id, setOf(folder, "$folder\\ideas")).getOrThrow()
+
+        val workspace = workspaceDao.getWorkspace(notebook.id)!!
+        assertEquals("ideas/note.md", workspace.activeNotePath)
+        assertEquals(listOf("ideas/note.md", null), workspace.openTabs)
+        assertEquals(setOf("ideas"), workspace.expandedFolders)
+    }
+
+    @Test
+    fun `a note of a folder whose name only starts the same is not in the notebook`() = runTest {
+        repository.activateNotebook(createNotebook("Work").id).getOrThrow()
+
+        assertTrue(repository.activateNote(file("Work 2/note.md")).isFailure)
+    }
+
     // --- iOS: the app folder changes with every install
 
     private fun iosContainer(installId: String) = "/var/mobile/Containers/Data/Application/$installId/"
