@@ -3,10 +3,21 @@
 ## high priority
 
 - add some time to finish the sync on ios devices when the app closes - solution from reddit: `wrapping that one sync in beginBackgroundTask would give it time to finish.`
+- instead of the manage notebook dialog, there will be delete notebook in the first menu when notebook is clicked
+- fix the sync error `Commit on repo without HEAD currently not supported` (desktop/android) - probably a damaged `.git/refs/heads/<branch>` (full of zero bytes) after a windows crash or forced shutdown:
+  - prevent: make jgit flush its files to the disk - git config `core.fsyncRefFiles` and `core.fsyncObjectFiles` = true (both are off by default)
+  - repair: before a sync, when the branch file is damaged, restore the last commit id from `.git/logs/HEAD`
+- $ sign should also have a pair autocomplete
+- autocorrect suggestions should be first in the menu
+- error in image reademe/images/ .... 22.12 - offset error - fix it
+- next to the settings button in the sidebar there will be a question mark button - it will show all the shortcuts in the app and some basic theory (i guess?) - it will be mostly for desktop - but mobile will have also have something there i guess
+- in the bottom of the settings where is the github and docs link, there should also be a donate button with the link to the buymeacoffee
 
 ## medium priority
 
+- add the freehand drawing - from the: <https://github.com/akshay2211/DrawBox>
 - full-text-search across full notebook
+- pressing cmd/ctrl+p (shortcut like in vscode) would open a search dialog for searching for a file inside the notebook - searching only in a filenames should be fast
 - add some quick menu in the editor where there will be some changes such as changing the spell check language - that is what is change in the settings the most, and have to always go you of the editor
 
 - sync peridocialy even when the app is in the background (like once every 3h) - when when user doesnt have internet connection at the moment of the app open, it would still be up to date (on mobile)

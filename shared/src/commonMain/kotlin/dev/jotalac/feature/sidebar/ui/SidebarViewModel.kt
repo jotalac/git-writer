@@ -150,7 +150,9 @@ class EditorSidebarViewModel(
             is SidebarAction.MoveItem -> moveItem(action.sourcePath, action.destinationDirectoryPath)
             is SidebarAction.AddNote -> addNote(action.path)
             is SidebarAction.AddFolder -> addFolder(action.folderPath)
-            is SidebarAction.DeleteItem -> deleteItem(action.path)
+            is SidebarAction.DeleteItem -> {
+                if (_uiState.value.itemToRename == null) deleteItem(action.path)
+            }
             is SidebarAction.RenameItem -> renameItem(action.path, action.newName)
             is SidebarAction.OpenNote -> setActiveNote(action.notePath)
             is SidebarAction.SetRenameItem -> setRenameItem(action.path)

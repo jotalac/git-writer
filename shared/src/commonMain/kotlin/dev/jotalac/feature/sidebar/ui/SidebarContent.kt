@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboard
@@ -126,9 +127,9 @@ fun SidebarContent(
         modifier = modifier
             .fillMaxHeight()
             .padding(horizontal = 8.dp, vertical = 12.dp)
-            .onPreviewKeyEvent { event ->
+            .onKeyEvent { event ->
                 // rename active note with f2
-                if (state.activeNotePath == null || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (state.activeNotePath == null || event.type != KeyEventType.KeyDown) return@onKeyEvent false
 
                 when (event.key) {
                     Key.F2 -> {
