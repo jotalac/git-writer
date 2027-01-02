@@ -277,7 +277,12 @@ fun CreateNotebookDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = {
+                    viewModel.onEvent(
+                        CreateNotebookViewModel.CreateNotebookEvent.NotebookNameChanged("")
+                    )
+                    onDismiss()
+                },
                 enabled = !state.isLoading
             ) {
                 Text(stringResource(Res.string.cancel_button))
